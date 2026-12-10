@@ -1,5 +1,13 @@
 # Changelog
 
+## [4.10.0a2](https://github.com/LeMetadatarr/tutubo/tree/4.10.0a2) (2026-12-10)
+
+[Full Changelog](https://github.com/LeMetadatarr/tutubo/compare/4.10.0a1...4.10.0a2)
+
+**Merged pull requests:**
+
+- fix: a throttle on caption requests pauses captions only, audio keeps downloading [\#69](https://github.com/LeMetadatarr/tutubo/pull/69) ([JarbasAl](https://github.com/JarbasAl))
+
 ## [4.10.0a1](https://github.com/LeMetadatarr/tutubo/tree/4.10.0a1) (2026-11-12)
 
 [Full Changelog](https://github.com/LeMetadatarr/tutubo/compare/4.9.1a1...4.10.0a1)
@@ -146,11 +154,15 @@
 
 ## [4.1.0a1](https://github.com/LeMetadatarr/tutubo/tree/4.1.0a1) (2026-04-30)
 
-[Full Changelog](https://github.com/LeMetadatarr/tutubo/compare/4.0.0...4.1.0a1)
+[Full Changelog](https://github.com/LeMetadatarr/tutubo/compare/4.0.0a1...4.1.0a1)
 
 **Merged pull requests:**
 
 - feat: surface canonical YouTube IDs \(channelId, browseId\) in search results [\#31](https://github.com/LeMetadatarr/tutubo/pull/31) ([JarbasAl](https://github.com/JarbasAl))
+
+## [4.0.0a1](https://github.com/LeMetadatarr/tutubo/tree/4.0.0a1) (2026-04-29)
+
+[Full Changelog](https://github.com/LeMetadatarr/tutubo/compare/4.0.0...4.0.0a1)
 
 
 
