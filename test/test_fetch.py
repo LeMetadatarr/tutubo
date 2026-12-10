@@ -168,11 +168,12 @@ def test_details_are_not_read_while_paused():
 class Captions(BaseHTTPRequestHandler):
     hits = []
     broken = True  # lang "ee" answers HTTP 500 while this is set
+    throttled = True  # lang "tt" answers HTTP 429 while this is set
 
     def do_GET(self):
         q = {k: v[0] for k, v in parse_qs(urlparse(self.path).query).items()}
         Captions.hits.append(q)
-        if q["lang"] == "xx":
+        if q["lang"] == "xx" or (q["lang"] == "tt" and Captions.throttled):
             self._send(429, b"Too Many Requests")
         elif q["lang"] == "ee" and Captions.broken:
             self._send(500, b"Internal Server Error")
@@ -193,7 +194,7 @@ class Captions(BaseHTTPRequestHandler):
 
 @pytest.fixture
 def server():
-    Captions.hits, Captions.broken = [], True
+    Captions.hits, Captions.broken, Captions.throttled = [], True, True
     httpd = ThreadingHTTPServer(("127.0.0.1", 0), Captions)
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
     yield f"http://127.0.0.1:{httpd.server_address[1]}/api/timedtext?v={VID}"
@@ -259,11 +260,12 @@ def test_an_empty_file_or_a_missing_format_is_reported_and_the_rest_written(serv
     assert sorted(os.listdir(tmp_path / "captions")) == [f"{VID}.pt.asr.json3"]
 
 
-def test_a_429_from_the_caption_server_pauses_downloads_and_stops(server, tmp_path):
+def test_a_429_from_the_caption_server_pauses_captions_only_and_leaves_every_file_owed(server, tmp_path):
     info = _info(server, subtitles={"xx": _entries(server, "lang=xx")})
-    with pytest.raises(BackedOff, match="download requests paused"):
-        fetch.fetch_captions(VID, tmp_path, info=info, session=Session({}))
-    assert len(Captions.hits) == 1 and backoff.shared().blocked_until("download")
+    files = fetch.fetch_captions(VID, tmp_path, info=info, session=Session({}))
+    assert len(Captions.hits) == 1 and backoff.shared().blocked_until("captions")
+    assert len(files) == 4 and all(f.error.startswith("caption requests paused until ") for f in files)
+    assert backoff.shared().blocked_until("download") is None and backoff.shared().blocked_until("details") is None
 
 
 # audio
@@ -521,13 +523,6 @@ def test_a_sidecar_from_a_run_that_did_not_finish_is_never_written(ytdlp, server
     code, events = _run([VID, "--dest", str(tmp_path), "--gap", "0"], Session({VID: NORMAL}))
     assert code == 1 and events[-1]["event"] == "error" and "connection reset" in events[-1]["error"]
     assert not (tmp_path / "meta").exists()
-
-
-def test_a_bot_check_in_the_middle_of_the_captions_writes_no_sidecar(ytdlp, server, tmp_path):
-    control, _ = ytdlp
-    control(info=_info(server, subtitles={"xx": _entries(server, "lang=xx")}, automatic={}))
-    code, _ = _run([VID, "--dest", str(tmp_path), "--gap", "0"], Session({VID: _player(tracks=[_manual("xx", "X")])}))
-    assert code == 75 and not (tmp_path / "meta").exists()
 
 
 def test_a_live_stream_is_skipped_with_its_reason_and_fetched_when_it_has_ended(ytdlp, server, tmp_path):
@@ -802,11 +797,17 @@ def test_a_download_with_no_listed_size_is_accepted(ytdlp, tmp_path):
 
 # what the earlier tests did not pin
 
-def test_a_caption_request_is_refused_while_downloads_are_paused(server, tmp_path):
-    backoff.shared().mark_blocked("download")
-    with pytest.raises(BackedOff):
-        fetch.fetch_captions(VID, tmp_path, info=_info(server), session=Session({}))
+def test_a_caption_request_is_not_sent_while_captions_are_paused(server, tmp_path):
+    backoff.shared().mark_blocked("captions")
+    files = fetch.fetch_captions(VID, tmp_path, info=_info(server), session=Session({}))
+    assert files and all(f.error.startswith("caption requests paused until ") for f in files)
     assert Captions.hits == [] and not (tmp_path / "captions").exists()
+
+
+def test_a_caption_request_is_sent_while_downloads_are_paused(server, tmp_path):
+    backoff.shared().mark_blocked("download")
+    files = fetch.fetch_captions(VID, tmp_path, info=_info(server), session=Session({}))
+    assert files and not any(f.error for f in files) and len(Captions.hits) == 4
 
 
 def test_a_language_or_format_that_is_not_a_plain_name_writes_nothing(server, tmp_path):
@@ -842,10 +843,10 @@ def test_a_bot_check_when_the_shared_pause_is_off_fails_that_video_and_the_run_g
     info = _info(server, subtitles={"xx": _entries(server, "lang=xx"), "fr": _entries(server, "lang=fr")}, automatic={})
     files = fetch.fetch_captions(VID, tmp_path, formats=("json3",), info=info, session=Session({}))
     assert {(f.language, bool(f.error)) for f in files} == {("xx", True), ("fr", False)}
-    assert backoff.shared().blocked_until("download") is None
+    assert backoff.shared().blocked_until("captions") is None
 
 
-def test_a_bot_check_that_cannot_be_recorded_still_stops_the_run(ytdlp, server, tmp_path, monkeypatch):
+def test_a_caption_bot_check_that_cannot_be_recorded_still_stops_the_caption_requests(ytdlp, server, tmp_path, monkeypatch):
     blocker = tmp_path / "file"
     blocker.write_text("")
     monkeypatch.setenv("TUTUBO_STATE_DIR", str(blocker / "state"))
@@ -853,7 +854,7 @@ def test_a_bot_check_that_cannot_be_recorded_still_stops_the_run(ytdlp, server, 
     control(info=_info(server, subtitles={"xx": _entries(server, "lang=xx")}, automatic={}))
     code, events = _run([VID, OTHER, "--dest", str(tmp_path / "job"), "--gap", "0", "--no-audio"],
                         Session({VID: _player(tracks=[_manual("xx", "X")]), OTHER: NORMAL}))
-    assert code == 75 and events[-1]["event"] == "paused" and "could not be recorded" in events[-1]["error"]
+    assert code == 1 and events[-1]["event"] == "paused" and events[-1]["kind"] == "captions"
     assert len(Captions.hits) == 1
 
 
@@ -980,9 +981,9 @@ def test_a_watch_page_answered_after_a_pause_began_does_not_end_the_pause():
 
 
 def test_a_caption_file_served_after_a_pause_began_does_not_end_the_pause():
-    session = types.SimpleNamespace(get=_pause_during("download", Reply(200, "text")))
+    session = types.SimpleNamespace(get=_pause_during("captions", Reply(200, "text")))
     assert fetch._get_caption(session, "http://127.0.0.1:9/x") == b"text"
-    assert backoff.shared().blocked_until("download")
+    assert backoff.shared().blocked_until("captions")
 
 
 def test_yt_dlp_finishing_after_a_pause_began_does_not_end_the_pause(ytdlp):
@@ -1003,13 +1004,13 @@ def test_a_watch_page_refused_with_a_4xx_bot_check_pauses_details():
     assert backoff.shared().blocked_until("details")
 
 
-def test_a_caption_file_refused_with_a_4xx_bot_check_pauses_downloads(server, tmp_path):
+def test_a_caption_file_refused_with_a_4xx_bot_check_pauses_captions(server, tmp_path):
     class Refusing(Session):
         def get(self, url, **kw):
             return Reply(403, BOT_PAGE)
-    with pytest.raises(BackedOff):
-        fetch.fetch_captions(VID, tmp_path, info=_info(server), session=Refusing({}))
-    assert backoff.shared().blocked_until("download")
+    files = fetch.fetch_captions(VID, tmp_path, info=_info(server), session=Refusing({}))
+    assert all(f.error.startswith("caption requests paused until ") for f in files)
+    assert backoff.shared().blocked_until("captions") and backoff.shared().blocked_until("download") is None
 
 
 def test_a_4xx_that_is_not_a_bot_check_pauses_nothing(server, tmp_path):
@@ -1018,7 +1019,7 @@ def test_a_4xx_that_is_not_a_bot_check_pauses_nothing(server, tmp_path):
             return Reply(403, "Forbidden")
     files = fetch.fetch_captions(VID, tmp_path, formats=("json3",), info=_info(server), session=Refusing({}))
     assert files and all(f.error == "caption request answered HTTP 403" for f in files)
-    assert backoff.shared().blocked_until("download") is None
+    assert backoff.shared().blocked_until("captions") is None
 
 
 # files and errors
@@ -1322,3 +1323,134 @@ def test_the_scrubber_takes_linear_time_on_a_megabyte(text):
     fetch._scrub(text)
     # a slow shared runner needs about a second for a megabyte; a quadratic pattern needs minutes for it and seconds for 20 kB
     assert time.monotonic() - started < (1.0 if len(text) < 100000 else 4.0)
+
+
+# a throttle on caption requests stops the captions and nothing else
+
+THIRD = "nnnnnnnnnnn"
+
+
+def _limited(vid):
+    return _player(vid=vid, tracks=[_manual("tt", "Throttled")])
+
+
+def _two_videos(server, ytdlp):
+    control, calls = ytdlp
+    control(info=_info(server, subtitles={"tt": _entries(server, "lang=tt", formats=("json3", "vtt"))}, automatic={}))
+    return Session({VID: _limited(VID), OTHER: _limited(OTHER), THIRD: _limited(THIRD)}), calls
+
+
+def _audio_calls(calls):
+    return [c for c in calls() if "-f" in c["argv"]]
+
+
+def _pause_ends():
+    backoff.shared().path.unlink()
+
+
+def test_a_caption_throttle_pauses_captions_only_and_the_audio_of_every_video_is_fetched(ytdlp, server, tmp_path):
+    session, calls = _two_videos(server, ytdlp)
+    code, events = _run([VID, OTHER, "--dest", str(tmp_path), "--gap", "0"], session)
+    assert code == 1
+    lines = [e for e in events if e["event"] != "progress"]
+    assert [(e["event"], e["video_id"]) for e in lines] == [("incomplete", VID), ("incomplete", OTHER), ("paused", VID)]
+    assert lines[0]["captions_owed"] == 2 and lines[2]["kind"] == "captions" and lines[2]["until"]
+    assert len(Captions.hits) == 1 and len(_audio_calls(calls)) == 2
+    assert (tmp_path / "audio" / f"{VID}.m4a").is_file() and (tmp_path / "audio" / f"{OTHER}.m4a").is_file()
+    assert set(json.loads(backoff.shared().path.read_text())["kinds"]) == {"captions"}
+    meta = json.loads((tmp_path / "meta" / f"{OTHER}.json").read_text())
+    assert meta["complete"] is False and meta["audio"]["file"] == f"audio/{OTHER}.m4a"
+    assert [c["error"].startswith("caption requests paused until ") for c in meta["captions"]] == [True, True]
+
+
+def test_a_run_while_captions_are_paused_fetches_audio_only_and_sends_no_caption_request(ytdlp, server, tmp_path):
+    session, calls = _two_videos(server, ytdlp)
+    _run([VID, OTHER, "--dest", str(tmp_path), "--gap", "0"], session)
+    audio_before = len(_audio_calls(calls))
+    code, events = _run([VID, OTHER, THIRD, "--dest", str(tmp_path), "--gap", "0"], session)
+    assert code == 1 and len(Captions.hits) == 1
+    assert len(_audio_calls(calls)) == audio_before + 1 and (tmp_path / "audio" / f"{THIRD}.m4a").is_file()
+    assert session.watch_reads == [VID, OTHER, THIRD]  # the two that only owe captions were not looked at again
+    lines = [e for e in events if e["event"] != "progress"]
+    assert [(e["event"], e["video_id"]) for e in lines] == [("incomplete", VID), ("incomplete", OTHER), ("incomplete", THIRD), ("paused", VID)]
+    assert set(json.loads(backoff.shared().path.read_text())["kinds"]) == {"captions"}
+
+
+def test_a_run_after_the_pause_fetches_the_owed_captions_and_no_audio(ytdlp, server, tmp_path):
+    session, calls = _two_videos(server, ytdlp)
+    _run([VID, OTHER, "--dest", str(tmp_path), "--gap", "0"], session)
+    audio_before, hits_before = len(_audio_calls(calls)), len(Captions.hits)
+    _pause_ends()
+    Captions.throttled = False
+    code, events = _run([VID, OTHER, "--dest", str(tmp_path), "--gap", "0"], session)
+    assert code == 0 and [e["event"] for e in events if e["event"] != "progress"] == ["done", "done"]
+    assert len(_audio_calls(calls)) == audio_before and len(Captions.hits) == hits_before + 4
+    for vid in (VID, OTHER):
+        meta = json.loads((tmp_path / "meta" / f"{vid}.json").read_text())
+        assert meta["complete"] is True and meta["audio"]["file"] == f"audio/{vid}.m4a"
+    assert sorted(os.listdir(tmp_path / "captions")) == sorted(f"{v}.tt.manual.{f}" for v in (VID, OTHER) for f in ("json3", "vtt"))
+    assert _run([VID, OTHER, "--dest", str(tmp_path), "--gap", "0"], session)[1] == [
+        {"event": "skip", "video_id": VID, "meta": f"meta/{VID}.json"}, {"event": "skip", "video_id": OTHER, "meta": f"meta/{OTHER}.json"}]
+
+
+def test_owed_captions_are_fetched_before_new_videos_and_only_the_missing_files(ytdlp, server, tmp_path):
+    control, calls = ytdlp
+    control(info=_info(server, subtitles={"fr": _entries(server, "lang=fr", formats=("json3", "vtt")),
+                                          "tt": _entries(server, "lang=tt", formats=("json3", "vtt"))}, automatic={}))
+    tracks = [_manual("fr", "French"), _manual("tt", "Throttled")]
+    session = Session({VID: _player(tracks=tracks), OTHER: _player(vid=OTHER, tracks=tracks)})
+    assert _run([VID, "--dest", str(tmp_path), "--gap", "0"], session)[0] == 1
+    assert [h["lang"] for h in Captions.hits] == ["fr", "fr", "tt"]
+    _pause_ends()
+    Captions.throttled, Captions.hits = False, []
+    code, events = _run([OTHER, VID, "--dest", str(tmp_path), "--gap", "0"], session)
+    assert code == 0 and [e["video_id"] for e in events if e["event"] == "done"] == [VID, OTHER]
+    assert [(h["lang"], h["fmt"]) for h in Captions.hits[:2]] == [("tt", "json3"), ("tt", "vtt")]
+    assert len(_audio_calls(calls)) == 2
+
+
+def test_a_bot_check_on_audio_still_stops_the_run_and_pauses_downloads(ytdlp, server, tmp_path):
+    session, calls = _two_videos(server, ytdlp)
+    _run([VID, "--dest", str(tmp_path), "--gap", "0"], session)
+    control, _ = ytdlp
+    control(mode="botcheck")
+    code, events = _run([OTHER, THIRD, "--dest", str(tmp_path), "--gap", "0"], session)
+    assert code == 75 and events[-1]["event"] == "paused" and events[-1]["kind"] == "download"
+    assert set(json.loads(backoff.shared().path.read_text())["kinds"]) == {"captions", "download"}
+    assert session.watch_reads == [VID, OTHER]
+
+
+def test_a_state_file_with_only_the_older_kinds_is_honoured(ytdlp, server, tmp_path):
+    path = backoff.shared().path
+    path.parent.mkdir(parents=True)
+    path.write_text(json.dumps({"kinds": {"download": {"retry_at": time.time() + 900, "wait_s": 1800}}}))
+    session, calls = _two_videos(server, ytdlp)
+    code, events = _run([VID, OTHER, "--dest", str(tmp_path), "--gap", "0"], session)
+    assert code == 75 and events[-1]["event"] == "paused" and events[-1]["kind"] == "download"
+    assert session.watch_reads == [VID] and Captions.hits == [] and _audio_calls(calls) == []
+    assert backoff.shared().blocked_until("captions") is None
+
+
+def _slept(monkeypatch):
+    now, slept = [100.0], []
+    monkeypatch.setattr(fetch, "time", types.SimpleNamespace(
+        monotonic=lambda: now[0], time=time.time, sleep=lambda s: (slept.append(s), now.__setitem__(0, now[0] + s))))
+    return slept
+
+
+def test_the_gap_is_kept_between_caption_requests(ytdlp, server, tmp_path, monkeypatch):
+    control, _ = ytdlp
+    control(info=_info(server))
+    slept = _slept(monkeypatch)
+    code, _ = _run([VID, "--dest", str(tmp_path), "--gap", "7"], Session({VID: NORMAL}))
+    assert code == 0 and len(Captions.hits) == 4
+    assert slept == [7.0] * 6  # the information, four caption files and the audio
+
+
+def test_no_gap_is_kept_for_caption_requests_that_are_not_sent(ytdlp, server, tmp_path, monkeypatch):
+    control, _ = ytdlp
+    control(info=_info(server))
+    backoff.shared().mark_blocked("captions")
+    slept = _slept(monkeypatch)
+    code, _ = _run([VID, "--dest", str(tmp_path), "--gap", "7"], Session({VID: NORMAL}))
+    assert code == 1 and Captions.hits == [] and slept == [7.0] * 2

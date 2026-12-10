@@ -9,9 +9,11 @@ all three for a list of video ids and writes, under the destination folder::
     captions/<id>.<lang>.<kind>.<format>   one file per caption track and format, as YouTube serves it
     meta/<id>.json                         what was fetched; written last, and ``complete`` says whether every file is there
 
-Every request goes through the shared back-off (:mod:`tutubo.backoff`): the watch page is a ``details`` request, yt-dlp and the
-caption files are ``download`` requests. A bot check pauses its kind and stops the run, also when yt-dlp only warns about it;
-nothing is retried. With ``TUTUBO_BACKOFF=off`` nothing is paused or recorded: a check then fails that video and the run goes
+Every request goes through the shared back-off (:mod:`tutubo.backoff`): the watch page is a ``details`` request, yt-dlp is a
+``download`` request and the caption files are ``captions`` requests. A bot check pauses its kind. One on ``details`` or
+``download`` stops the run, also when yt-dlp only warns about it. One on ``captions`` does not: the run goes on with audio, and
+each video's sidecar records the caption files it still owes, which a later run fetches without downloading the audio again.
+Nothing is retried. With ``TUTUBO_BACKOFF=off`` nothing is paused or recorded: a check then fails that video and the run goes
 on. Requests go through a
 plain ``requests`` session whatever ``TUTUBO_TRANSPORT`` says, so nothing here impersonates a browser or falls back to an archive.
 """
@@ -30,7 +32,7 @@ import sys
 import tempfile
 import threading
 import time
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, fields
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable, Dict, List, Optional, Sequence
@@ -51,6 +53,7 @@ _ID = re.compile(r"[A-Za-z0-9_-]{11}")
 _SAFE = re.compile(r"[A-Za-z0-9_-]+")
 _TERMINATE_WAIT_S = 10.0
 _PROGRESS, _AUDIO = "TUTUBO-PROGRESS", "TUTUBO-AUDIO"
+_PAUSED = "caption requests paused until "
 _TOKEN = r"[^\s'\"<>)\]]"
 _START = r"(?<![^\s'\"<>])"  # a match begins at the start of a word, so a long word is scanned once and not once per character
 _WRAP = r"(?:\r?\n" + _TOKEN + r"+(?=\r?\n|\Z))*"  # a token the producer wrapped onto lines of its own
@@ -414,18 +417,21 @@ def offered_captions(info: dict) -> List[OfferedCaption]:
 def fetch_captions(video_id: str, dest, kinds: Sequence[str] = ("manual", "asr"), original_only: bool = True,
                    formats: Sequence[str] = ("json3", "vtt"), info: Optional[dict] = None, session: Optional[object] = None,
                    family: Optional[str] = "ipv4", pace: Callable[[], None] = lambda: None,
-                   listed: Optional[Sequence[CaptionTrack]] = None) -> List[CaptionFile]:
+                   listed: Optional[Sequence[CaptionTrack]] = None,
+                   have: Optional[Dict[tuple, CaptionFile]] = None) -> List[CaptionFile]:
     """Write each caption track of ``kinds`` in each of ``formats``, as YouTube serves it, to
     ``dest/captions/<id>.<lang>.<kind>.<format>``. Translations are left out unless ``original_only`` is False and ``kinds``
     holds ``"translation"``. With ``listed`` (the tracks :func:`video_details` found), only a track the watch page lists with
     the same language and kind is fetched. A track YouTube does not serve in a format, or serves empty, and a listed track yt-dlp
-    did not offer, is returned with ``error`` set. Raises :class:`tutubo.backoff.BackedOff` on a bot check; ``info`` is yt-dlp's
-    information, read when not given."""
+    did not offer, is returned with ``error`` set, and so is every file asked for while ``captions`` requests are paused. A file
+    in ``have`` (by language, kind and format) is returned as it is and not fetched. ``info`` is yt-dlp's information, read when
+    not given."""
     _check_id(video_id)
     if info is None:
         info = ytdlp_info(video_id, family)
     session = session or plain_session(family)
     folder = Path(dest) / "captions"
+    have = have or {}
     written: List[CaptionFile] = []
     for offered in offered_captions(info):
         track = offered.track
@@ -436,6 +442,9 @@ def fetch_captions(video_id: str, dest, kinds: Sequence[str] = ("manual", "asr")
             continue
         for fmt in formats:
             result = dict(language=track.language, kind=track.kind, is_translation=track.is_translation, format=fmt)
+            if (track.language, track.kind, fmt) in have:
+                written.append(have[track.language, track.kind, fmt])
+                continue
             if not (_SAFE.fullmatch(track.language) and _SAFE.fullmatch(fmt)):
                 written.append(CaptionFile(**result, error="unsafe language or format name"))
                 continue
@@ -443,9 +452,11 @@ def fetch_captions(video_id: str, dest, kinds: Sequence[str] = ("manual", "asr")
             if not url:
                 written.append(CaptionFile(**result, error=f"not offered as {fmt}"))
                 continue
-            pace()
             try:
-                body = _get_caption(session, url)
+                body = _get_caption(session, url, pace)
+            except backoff.BackedOff as e:
+                written.append(CaptionFile(**result, error=_PAUSED + _iso(e.until)))
+                continue
             except FetchError as e:
                 written.append(CaptionFile(**result, error=str(e)))
                 continue
@@ -461,8 +472,15 @@ def fetch_captions(video_id: str, dest, kinds: Sequence[str] = ("manual", "asr")
     return written
 
 
-def _get_caption(session, url: str) -> bytes:
-    backoff.check("download")
+def _iso(until: float) -> str:
+    return datetime.fromtimestamp(until, timezone.utc).isoformat(timespec="seconds")
+
+
+def _get_caption(session, url: str, pace: Callable[[], None] = lambda: None) -> bytes:
+    """One caption file, as a ``captions`` request, after ``pace()`` when the request is going to be sent. Raises
+    :class:`tutubo.backoff.BackedOff` while that kind is paused and on a bot check, :class:`FetchError` on any other failure."""
+    backoff.check("captions")
+    pace()
     started = time.time()
     try:
         resp = session.get(url, timeout=30)
@@ -470,11 +488,11 @@ def _get_caption(session, url: str) -> bytes:
         raise FetchError(f"caption request failed: {e}") from e
     status = getattr(resp, "status_code", 200)
     if status == 429 or (status >= 400 and backoff.is_bot_check(getattr(resp, "text", ""))):
-        if backoff.failed("download", f"HTTP {status} {getattr(resp, 'text', '')}"):
-            raise backoff.paused("download")
+        if backoff.failed("captions", f"HTTP {status} {getattr(resp, 'text', '')}"):
+            raise backoff.paused("captions")
     if status >= 400:
         raise FetchError(f"caption request answered HTTP {status}")
-    backoff.after_success("download", started)
+    backoff.after_success("captions", started)
     if not resp.content:
         raise FetchError("YouTube served an empty caption file")
     return resp.content
@@ -613,15 +631,51 @@ def _complete(meta: Path, dest: Path, request: dict) -> bool:
         return False
 
 
+def _held(meta: Path, dest: Path, request: dict) -> tuple:
+    """``(record, audio, captions)`` of what an earlier run with the same ``request`` left in ``meta`` and still has on disk: its
+    record, its audio file and its caption files by language, kind and format. Empty when there is no such record."""
+    try:
+        record = json.loads(meta.read_text())
+        if record.get("request") != request:
+            return {}, None, {}
+        a = record.get("audio")
+        audio = AudioFile(path=str(dest / a["file"]), **{f.name: a[f.name] for f in fields(AudioFile) if f.name != "path"}) \
+            if a and (dest / a["file"]).is_file() else None
+        captions = {(c["language"], c["kind"], c["format"]): CaptionFile(
+            c["language"], c["kind"], c["is_translation"], c["format"], str(dest / c["file"]), c["bytes"])
+            for c in record.get("captions") or () if c.get("file") and (dest / c["file"]).is_file()}
+        return record, audio, captions
+    except Exception:  # a sidecar that is not a record this program wrote
+        return {}, None, {}
+
+
+def _owes(record: dict) -> bool:
+    return any(c.get("error") for c in record.get("captions") or ())
+
+
+def _captions_pause() -> Optional[backoff.BackedOff]:
+    try:
+        backoff.check("captions")
+    except backoff.BackedOff as e:
+        return e
+    return None
+
+
 def fetch_video(video_id: str, dest, kinds: Sequence[str] = ("manual", "asr"), formats: Sequence[str] = ("json3", "vtt"),
                 audio: bool = True, captions: bool = True, family: Optional[str] = "ipv4", session: Optional[object] = None,
                 pace: Callable[[], None] = lambda: None, on_progress: Callable[[int, Optional[int]], None] = lambda d, t: None,
                 tools: Optional[dict] = None) -> dict:
     """Fetch one video's details, captions and audio into ``dest`` and write ``meta/<id>.json`` last; returns that record. The record
-    says ``complete`` only when no caption file has an ``error`` and the audio, when asked for, was written. A live stream that is
-    running or has not started is not fetched: the record gives the reason as ``skipped``."""
+    says ``complete`` only when no caption file has an ``error`` and the audio, when asked for, was written. A video whose earlier
+    record, made with the same options, holds audio or caption files gets only what is missing; while ``captions`` requests are
+    paused it gets no request at all when only captions are missing, and otherwise every caption file is recorded with that as its
+    ``error``. A live stream that is running or has not started is not fetched: the record gives the reason as ``skipped``."""
     _check_id(video_id)
     dest = Path(dest)
+    request = _request(kinds, formats, audio, captions)
+    record, got, have = _held(dest / "meta" / f"{video_id}.json", dest, request)
+    if captions and (got or not audio) and _owes(record) and _captions_pause():
+        return record
     session = session or plain_session(family)
     pace()
     details = video_details(video_id, session=session)
@@ -629,14 +683,14 @@ def fetch_video(video_id: str, dest, kinds: Sequence[str] = ("manual", "asr"), f
     skipped = "live stream in progress" if details.is_live else "live stream or premiere has not started" if details.is_upcoming else None
     if skipped and details.playability_reason:
         skipped = f"{skipped}: {details.playability_reason}"
-    info, caption_files, got = None, [], None
+    info, caption_files = None, []
     if skipped is None:
-        if audio or (captions and wanted):
+        if (audio and not got) or (captions and wanted):
             pace()
             info = ytdlp_info(video_id, family)
         if captions and wanted:
-            caption_files = fetch_captions(video_id, dest, kinds, True, formats, info, session, family, pace, listed=wanted)
-        if audio:
+            caption_files = fetch_captions(video_id, dest, kinds, True, formats, info, session, family, pace, listed=wanted, have=have)
+        if audio and not got:
             pace()
             got = fetch_audio(video_id, dest, info=info, family=family, on_progress=on_progress)
     original = None
@@ -647,7 +701,7 @@ def fetch_video(video_id: str, dest, kinds: Sequence[str] = ("manual", "asr"), f
             original = False
     record = {
         **{k: v for k, v in details.as_dict.items() if k != "audio_tracks"},
-        "request": _request(kinds, formats, audio, captions),
+        "request": request,
         "complete": skipped is None and not any(c.error for c in caption_files) and (got is not None or not audio),
         **({"skipped": skipped} if skipped else {}),
         "captions": [{"file": _relative(c.path, dest), "language": c.language, "kind": c.kind,
@@ -689,8 +743,9 @@ def main(argv: Optional[Sequence[str]] = None, session: Optional[object] = None)
         prog="python -m tutubo.fetch", allow_abbrev=False,
         description="Fetch videos' details, original caption tracks and original audio into a folder. Prints one JSON object "
                     "per line. A video id that starts with '-' goes after '--', and '-' reads the ids from standard input. "
-                    "Exit status: 0 done, 1 a video failed or is incomplete, 2 bad arguments, 75 YouTube asked for a bot check "
-                    "and the run stopped, 143 terminated by SIGTERM.")
+                    "Exit status: 0 done, 1 a video failed or is incomplete (also when caption requests are paused and "
+                    "captions are still owed), 2 bad arguments, 75 YouTube asked for a bot check on details or audio and the run "
+                    "stopped, 143 terminated by SIGTERM.")
     parser.add_argument("video_ids", nargs="+", metavar="VIDEO_ID")
     parser.add_argument("--dest", required=True, type=Path, help="folder to write audio/, captions/ and meta/ under")
     parser.add_argument("--kinds", type=_kinds, default=["manual", "asr"], help="caption kinds: manual,asr (default both)")
@@ -717,8 +772,11 @@ def main(argv: Optional[Sequence[str]] = None, session: Optional[object] = None)
         last[0] = time.monotonic()
 
     session = session or plain_session(args.family)
+    request = _request(args.kinds, args.formats, not args.no_audio, not args.no_captions)
+    ids.sort(key=lambda vid: not _owes(_held(args.dest / "meta" / f"{vid}.json", args.dest, request)[0]))  # owed captions first
     tools = None
     failed = False
+    awaiting: List[str] = []
     current = [None]
     terminating: List[int] = []
 
@@ -733,7 +791,7 @@ def main(argv: Optional[Sequence[str]] = None, session: Optional[object] = None)
         for vid in ids:
             current[0] = vid
             meta = args.dest / "meta" / f"{vid}.json"
-            if _complete(meta, args.dest, _request(args.kinds, args.formats, not args.no_audio, not args.no_captions)):
+            if _complete(meta, args.dest, request):
                 emit("skip", video_id=vid, meta=_relative(str(meta), args.dest))
                 continue
             tools = tools or tool_versions()
@@ -742,8 +800,7 @@ def main(argv: Optional[Sequence[str]] = None, session: Optional[object] = None)
                                      captions=not args.no_captions, family=args.family, session=session, pace=pace, tools=tools,
                                      on_progress=lambda done, total, vid=vid: emit("progress", video_id=vid, bytes=done, total=total))
             except backoff.BackedOff as e:
-                emit("paused", video_id=vid, kind=e.kind, until=datetime.fromtimestamp(e.until, timezone.utc).isoformat(
-                    timespec="seconds"), error=_scrub(e))
+                emit("paused", video_id=vid, kind=e.kind, until=_iso(e.until), error=_scrub(e))
                 return EXIT_PAUSED
             except (CaptionError, FetchError, OSError) as e:
                 failed = True
@@ -754,9 +811,17 @@ def main(argv: Optional[Sequence[str]] = None, session: Optional[object] = None)
             elif not record["complete"]:
                 failed = True
                 errors = [c["error"] for c in record["captions"] if c.get("error")]
-                emit("error", video_id=vid, error=f"{len(errors)} caption files failed: {errors[0]}", meta=_relative(str(meta), args.dest))
+                if any(e.startswith(_PAUSED) for e in errors):
+                    awaiting.append(vid)
+                if all(e.startswith(_PAUSED) for e in errors):
+                    emit("incomplete", video_id=vid, captions_owed=len(errors), reason=errors[0], meta=_relative(str(meta), args.dest))
+                else:
+                    emit("error", video_id=vid, error=f"{len(errors)} caption files failed: {errors[0]}", meta=_relative(str(meta), args.dest))
             else:
                 emit("done", video_id=vid, meta=_relative(str(meta), args.dest))
+        pause = awaiting and _captions_pause()
+        if pause:
+            emit("paused", video_id=awaiting[0], kind=pause.kind, until=_iso(pause.until), error=_scrub(pause))
     except Terminated:
         emit("terminated", video_id=current[0])
         return EXIT_TERMINATED
