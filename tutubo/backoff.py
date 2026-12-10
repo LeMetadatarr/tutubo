@@ -1,7 +1,8 @@
 """One bot-check pause for every program on the machine that uses tutubo.
 
 YouTube challenges some kinds of request and not others, so each kind pauses on its own: ``details`` (per-video metadata), ``listing``
-(channel and playlist pages), ``feed``, ``thumb``, ``search`` and ``download``. The first bot check of a kind pauses it for 30 minutes;
+(channel and playlist pages), ``feed``, ``thumb``, ``search``, ``download`` and ``captions`` (the caption files of
+:mod:`tutubo.fetch`, which YouTube throttles on their own). The first bot check of a kind pauses it for 30 minutes;
 a further check after that pause has run out doubles the wait, up to 24 hours. A check that arrives while the kind is already paused
 leaves the pause as it is, and a request that succeeds ends the pause and resets the wait. These are the rules media-archivist keeps
 for its own index, and the rows have the same fields (``retry_at``, ``wait_s``, ``at``).
@@ -42,7 +43,7 @@ try:
 except ImportError:  # no advisory locks (Windows): writers in different processes can overwrite each other's pause
     fcntl = None
 
-KINDS = ("details", "listing", "feed", "thumb", "search", "download")
+KINDS = ("details", "listing", "feed", "thumb", "search", "download", "captions")
 INITIAL_WAIT_S = 30 * 60.0
 MAX_WAIT_S = 24 * 3600.0
 ENV_DIR = "TUTUBO_STATE_DIR"
