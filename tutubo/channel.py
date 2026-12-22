@@ -10,6 +10,7 @@ import json
 import logging
 import re
 from typing import Iterable, List, Optional, Tuple
+from urllib.parse import quote_plus
 
 from tutubo._utils import (channel_name, initial_data, get_ytcfg, DeferredGeneratorList,
                           duration_from_item)
@@ -499,7 +500,11 @@ class Channel:
     @property
     def keywords(self) -> List[str]:
         """Channel tags / keywords as a list of strings."""
-        raw = self._metadata_renderer.get("keywords", "")
+        return self._parse_keywords(self._metadata_renderer)
+
+    @staticmethod
+    def _parse_keywords(metadata: dict) -> List[str]:
+        raw = metadata.get("keywords", "")
         if isinstance(raw, list):
             return raw
         # older response format: space-separated, quoted phrases
@@ -618,6 +623,8 @@ class Channel:
         vr = content.get("videoRenderer", {})
         texts = []
         svc = vr.get("shortViewCountText", {}).get("simpleText", "")
+        if svc and "view" not in svc.lower():  # search results give a bare "831K"
+            svc = vr.get("viewCountText", {}).get("simpleText", "")
         if svc:
             texts.append(svc)
         pt = vr.get("publishedTimeText", {}).get("simpleText", "")
@@ -674,21 +681,25 @@ class Channel:
             if not vid_id or vid_id in seen:
                 continue
             seen.add(vid_id)
-            meta = self._metadata_rows_from_item(item)
-            # heuristic: "X views" comes before the date string
-            view_count = next((t for t in meta if "view" in t.lower()), "")
-            published_time = next((t for t in meta if "view" not in t.lower()), "")
-            videos.append(Video(
-                video_id=vid_id,
-                title=self._title_from_item(item),
-                is_live=self._is_live_from_item(item),
-                view_count=view_count,
-                published_time=published_time,
-                channel_tags=channel_tags or [],
-                description=self._description_from_item(item),
-                duration_seconds=duration_from_item(item),
-            ))
+            videos.append(self._video_from_item(item, vid_id, channel_tags))
         return videos, continuation
+
+    def _video_from_item(self, item: dict, vid_id: str,
+                         channel_tags: Optional[List[str]]) -> Video:
+        meta = self._metadata_rows_from_item(item)
+        # heuristic: "X views" comes before the date string
+        view_count = next((t for t in meta if "view" in t.lower()), "")
+        published_time = next((t for t in meta if "view" not in t.lower()), "")
+        return Video(
+            video_id=vid_id,
+            title=self._title_from_item(item),
+            is_live=self._is_live_from_item(item),
+            view_count=view_count,
+            published_time=published_time,
+            channel_tags=channel_tags or [],
+            description=self._description_from_item(item),
+            duration_seconds=duration_from_item(item),
+        )
 
     def _video_generator(self, page_url: str) -> Iterable[Video]:
         """Yield ``Video`` objects from a channel tab, paging via continuations."""
@@ -701,6 +712,68 @@ class Channel:
             raw = self._continuation_post(continuation)
             videos, continuation = self._extract_items(raw, tab_suffix, channel_tags=tags)
             yield from videos
+
+    # ------------------------------------------------------------------
+    # Search
+    # ------------------------------------------------------------------
+
+    def _search_items(self, sections: list, channel_tags: List[str]) -> Tuple[List[Video], Optional[str]]:
+        """Videos and continuation token of one page of search results."""
+        videos, continuation = [], None
+        for section in sections:
+            continuation = continuation or _continuation_token(section)
+            for result in section.get("itemSectionRenderer", {}).get("contents", []):
+                if result.get("lockupViewModel", {}).get("contentType", "LOCKUP_CONTENT_TYPE_VIDEO") != "LOCKUP_CONTENT_TYPE_VIDEO":
+                    continue  # a playlist among the results
+                # the parsers of the channel tabs read this wrapper
+                item = {"richItemRenderer": {"content": result}}
+                vid_id = self._video_id_from_item(item)
+                if vid_id:
+                    videos.append(self._video_from_item(item, vid_id, channel_tags))
+        return videos, continuation
+
+    def _search_generator(self, query: str) -> Iterable[Video]:
+        url = f"{self.channel_url}/search?query={quote_plus(query)}"
+        data = self._get_data(url)
+        tabs = data.get("contents", {}).get("twoColumnBrowseResultsRenderer", {}).get("tabs", [])
+        try:
+            sections = next(t["expandableTabRenderer"] for t in tabs
+                            if "expandableTabRenderer" in t)["content"]["sectionListRenderer"]["contents"]
+        except (StopIteration, KeyError):
+            raise ValueError(f"No search results section in {url}") from None
+        tags = self._parse_keywords(data.get("metadata", {}).get("channelMetadataRenderer", {}))
+        # take the key and visitor data from this page: no second page is read
+        self._visitor_data = (data.get("responseContext", {})
+                                  .get("webResponseContextExtensionData", {})
+                                  .get("ytConfigData", {}).get("visitorData"))
+        videos, continuation = self._search_items(sections, tags)
+        seen = set()
+        while True:
+            for video in videos:  # YouTube repeats results across pages
+                if video.video_id not in seen:
+                    seen.add(video.video_id)
+                    yield video
+            if not continuation:
+                return
+            if not self._ytcfg:
+                self._ytcfg = get_ytcfg(self._get_html(url))
+            page = json.loads(self._continuation_post(continuation))
+            try:
+                sections = page["onResponseReceivedActions"][0][
+                    "appendContinuationItemsAction"]["continuationItems"]
+            except (KeyError, IndexError, TypeError):
+                raise ValueError(f"No search results in a continuation of {url}") from None
+            videos, continuation = self._search_items(sections, tags)
+
+    def search(self, query: str) -> Iterable[Video]:
+        """Videos of this channel that match ``query``, as YouTube ranks them.
+
+        Pages are fetched as the results are read. A query without a match
+        gives nothing; a page that cannot be read raises.
+        """
+        if not query.strip():
+            return DeferredGeneratorList(iter(()))
+        return DeferredGeneratorList(self._search_generator(query))
 
     # ------------------------------------------------------------------
     # Public video/stream properties

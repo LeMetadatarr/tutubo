@@ -1,0 +1,48 @@
+{
+ "metadata": {
+  "channelMetadataRenderer": {
+   "title": "HorrorBabble",
+   "keywords": ""
+  }
+ },
+ "contents": {
+  "twoColumnBrowseResultsRenderer": {
+   "tabs": [
+    {
+     "expandableTabRenderer": {
+      "title": "Search",
+      "content": {
+       "sectionListRenderer": {
+        "contents": [
+         {
+          "itemSectionRenderer": {
+           "contents": [
+            {
+             "messageRenderer": {
+              "text": {
+               "runs": [
+                {
+                 "text": "This channel has no content that matched \""
+                },
+                {
+                 "text": "qzxvkjwq zzplmn"
+                },
+                {
+                 "text": ".\""
+                }
+               ]
+              }
+             }
+            }
+           ]
+          }
+         }
+        ]
+       }
+      }
+     }
+    }
+   ]
+  }
+ }
+}

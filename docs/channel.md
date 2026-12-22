@@ -111,6 +111,22 @@ recent_five = c.videos[:5]     # fetches all pages, returns first 5
 all_videos = list(c.videos)    # fetches all pages
 ```
 
+## Search: `channel.search(query)`
+
+```python
+c = Channel("https://www.youtube.com/@HorrorBabble")
+for video in c.search("lovecraft"):
+    print(video.title)
+```
+
+`search` reads `/search?query=` of the channel and returns a `DeferredGeneratorList` of `Video` objects, in the order that YouTube ranks them. The first results cost one request. Each further page costs one request, made when you read past the page before it.
+
+A query without a match gives an empty list, and so does an empty query. A page that cannot be read raises.
+
+YouTube matches words of the title and of the description, so a result can lack the query in its title.
+
+---
+
 ## Shorts tab: `channel.shorts`
 
 `tutubo/channel.py:603`
