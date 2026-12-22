@@ -12,7 +12,7 @@ import re
 from typing import Iterable, List, Optional, Tuple
 
 from tutubo._utils import (channel_name, initial_data, get_ytcfg, DeferredGeneratorList,
-                          duration_from_item)
+                          duration_from_item, title_from_item)
 from tutubo import backoff
 from tutubo.transport import default_session, make_session
 
@@ -264,12 +264,12 @@ class Playlist:
     def _extract_video_ids(raw: str) -> Tuple[List[str], Optional[str]]:
         """Parse a playlist response and return (video_ids, continuation_token)."""
         entries, continuation = Playlist._extract_entries(raw)
-        return [vid_id for vid_id, _ in entries], continuation
+        return [entry[0] for entry in entries], continuation
 
     @staticmethod
-    def _extract_entries(raw: str) -> Tuple[List[Tuple[str, Optional[int]]], Optional[str]]:
-        """Parse a playlist response and return ((video_id, duration_seconds) pairs,
-        continuation_token)."""
+    def _extract_entries(raw: str) -> Tuple[List[Tuple[str, Optional[int], Optional[str]]], Optional[str]]:
+        """Parse a playlist response and return ((video_id, duration_seconds, title)
+        entries, continuation_token)."""
         data = json.loads(raw) if isinstance(raw, str) else raw
         continuation = None
         items = None
@@ -309,7 +309,7 @@ class Playlist:
             vid_id = (item.get("playlistVideoRenderer", {}).get("videoId")
                       or item.get("lockupViewModel", {}).get("contentId"))
             if vid_id and vid_id not in seen:
-                entries.append((vid_id, duration_from_item(item)))
+                entries.append((vid_id, duration_from_item(item), title_from_item(item)))
                 seen.add(vid_id)
         return entries, continuation
 
@@ -324,7 +324,7 @@ class Playlist:
         backoff.after("listing", resp)
         return resp.text
 
-    def _entry_generator(self) -> Iterable[Tuple[str, Optional[int]]]:
+    def _entry_generator(self) -> Iterable[Tuple[str, Optional[int], Optional[str]]]:
         entries, continuation = self._extract_entries(json.dumps(self.data))
         yield from entries
         while continuation:
@@ -333,8 +333,8 @@ class Playlist:
             yield from entries
 
     def _video_id_generator(self) -> Iterable[str]:
-        for vid_id, _ in self._entry_generator():
-            yield vid_id
+        for entry in self._entry_generator():
+            yield entry[0]
 
     @property
     def video_urls(self) -> List[str]:
@@ -342,8 +342,8 @@ class Playlist:
 
     @property
     def videos(self) -> Iterable[Video]:
-        for vid_id, duration in self._entry_generator():
-            yield Video(vid_id, duration_seconds=duration)
+        for vid_id, duration, title in self._entry_generator():
+            yield Video(vid_id, title=title, duration_seconds=duration)
 
     def __repr__(self) -> str:
         return f"<Playlist {self._playlist_id!r} title={self.title!r}>"
