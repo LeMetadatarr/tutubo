@@ -1,5 +1,13 @@
 # Changelog
 
+## [4.10.0a3](https://github.com/LeMetadatarr/tutubo/tree/4.10.0a3) (2026-12-22)
+
+[Full Changelog](https://github.com/LeMetadatarr/tutubo/compare/4.10.0a2...4.10.0a3)
+
+**Merged pull requests:**
+
+- ci: run the release-label workflow on pull\_request [\#74](https://github.com/LeMetadatarr/tutubo/pull/74) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [4.10.0a2](https://github.com/LeMetadatarr/tutubo/tree/4.10.0a2) (2026-12-10)
 
 [Full Changelog](https://github.com/LeMetadatarr/tutubo/compare/4.10.0a1...4.10.0a2)
