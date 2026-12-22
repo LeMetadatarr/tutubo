@@ -1,5 +1,13 @@
 # Changelog
 
+## [4.11.0a1](https://github.com/LeMetadatarr/tutubo/tree/4.11.0a1) (2026-12-22)
+
+[Full Changelog](https://github.com/LeMetadatarr/tutubo/compare/4.10.1a1...4.11.0a1)
+
+**Merged pull requests:**
+
+- feat: search inside a channel [\#75](https://github.com/LeMetadatarr/tutubo/pull/75) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [4.10.1a1](https://github.com/LeMetadatarr/tutubo/tree/4.10.1a1) (2026-12-22)
 
 [Full Changelog](https://github.com/LeMetadatarr/tutubo/compare/4.10.0a3...4.10.1a1)
