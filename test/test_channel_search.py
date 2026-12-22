@@ -3,6 +3,7 @@ import json
 
 import pytest
 
+from tutubo import ListingError
 from tutubo.channel import Channel
 
 FIXTURE = "channel_search_horrorbabble_{}"
@@ -109,3 +110,54 @@ def test_a_result_that_comes_again_on_a_later_page_is_given_once(load_fixture):
     second["onResponseReceivedActions"][0]["appendContinuationItemsAction"]["continuationItems"].insert(0, repeat)
     session = _Session(_html(first), _Resp(json.dumps(second)))
     assert [v.video_id for v in _search(session)] == PAGE1_IDS + PAGE2_IDS
+
+
+def _page(sections):
+    return {"contents": {"twoColumnBrowseResultsRenderer": {"tabs": [{"expandableTabRenderer": {
+        "content": {"sectionListRenderer": {"contents": sections}}}}]}}}
+
+
+def _section(*results):
+    return {"itemSectionRenderer": {"contents": list(results)}}
+
+
+def _later(items):
+    return _Resp(json.dumps({"onResponseReceivedActions": [
+        {"appendContinuationItemsAction": {"continuationItems": items}}]}))
+
+
+ODD = {"no sections": [], "null sections": None, "unknown renderer": [_section({"newThingRenderer": {}})],
+       "null contents": [{"itemSectionRenderer": {"contents": None}}], "null result": [_section(None)]}
+
+
+@pytest.mark.parametrize("sections", ODD.values(), ids=ODD.keys())
+def test_an_odd_first_page_is_not_a_page_without_a_match(sections):
+    with pytest.raises(ListingError):
+        list(_search(_Session(_html(_page(sections)))))
+
+
+@pytest.mark.parametrize("sections", ODD.values(), ids=ODD.keys())
+def test_an_odd_later_page_raises(load_fixture, sections):
+    session = _Session(_html(load_fixture(FIXTURE.format("page1"))), _later(sections))
+    with pytest.raises(ListingError):
+        list(_search(session))
+
+
+def test_a_page_of_playlists_only_is_a_known_page():
+    playlist = {"lockupViewModel": {"contentId": "PL1", "contentType": "LOCKUP_CONTENT_TYPE_PLAYLIST"}}
+    assert list(_search(_Session(_html(_page([_section(playlist)]))))) == []
+
+
+@pytest.mark.parametrize("read", [list, len, lambda r: [v.video_id for v in r]], ids=["list", "len", "iterate"])
+def test_reading_a_failed_result_again_raises_again(load_fixture, read):
+    results = _search(_Session(_html(load_fixture(FIXTURE.format("page1"))), _Resp("", 500)))
+    for _ in range(2):
+        with pytest.raises(OSError):
+            read(results)
+    assert results[0].video_id == PAGE1_IDS[0]
+
+
+@pytest.mark.parametrize("handle", ["some.handle", "some-handle", "some_handle", "a.b-c_d"])
+def test_a_handle_keeps_its_dots_hyphens_and_underscores(handle):
+    for suffix in ("", "/videos", "?si=x"):
+        assert Channel(f"https://www.youtube.com/@{handle}{suffix}").channel_url == f"https://www.youtube.com/@{handle}"

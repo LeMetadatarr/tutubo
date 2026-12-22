@@ -121,7 +121,7 @@ for video in c.search("lovecraft"):
 
 `search` reads `/search?query=` of the channel and returns a `DeferredGeneratorList` of `Video` objects, in the order that YouTube ranks them. The first results cost one request. Each further page costs one request, made when you read past the page before it.
 
-A query without a match gives an empty list, and so does an empty query. A page that cannot be read raises.
+A query without a match gives an empty list, and so does an empty query. A page that cannot be read raises: `ListingError`, or the error of the request. Each later read past the videos that the list holds raises the same error.
 
 YouTube matches words of the title and of the description, so a result can lack the query in its title.
 

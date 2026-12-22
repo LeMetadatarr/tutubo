@@ -13,7 +13,7 @@ from typing import Iterable, List, Optional, Tuple
 from urllib.parse import quote_plus
 
 from tutubo._utils import (channel_name, initial_data, get_ytcfg, DeferredGeneratorList,
-                          duration_from_item)
+                          duration_from_item, ListingError)
 from tutubo import backoff
 from tutubo.transport import default_session, make_session
 
@@ -40,6 +40,9 @@ def _continuation_token(item: dict) -> Optional[str]:
     return None
 
 _BROWSE_URL = "https://www.youtube.com/youtubei/v1/browse"
+#: what a page of channel search results can hold; a message says "no match"
+_SEARCH_ENTRIES = frozenset(("videoRenderer", "reelItemRenderer", "lockupViewModel", "playlistRenderer",
+                             "messageRenderer"))
 _BROWSE_CONTEXT = {
     "client": {"clientName": "WEB", "clientVersion": "2.20200720.00.02"}
 }
@@ -718,11 +721,16 @@ class Channel:
     # ------------------------------------------------------------------
 
     def _search_items(self, sections: list, channel_tags: List[str]) -> Tuple[List[Video], Optional[str]]:
-        """Videos and continuation token of one page of search results."""
-        videos, continuation = [], None
+        """Videos and continuation token of one page of search results.
+
+        Raises ``ListingError`` for a page that holds no result and no message
+        that the parser knows: it is not a page without a match.
+        """
+        videos, continuation, known = [], None, False
         for section in sections:
             continuation = continuation or _continuation_token(section)
             for result in section.get("itemSectionRenderer", {}).get("contents", []):
+                known = known or bool(_SEARCH_ENTRIES & result.keys())
                 if result.get("lockupViewModel", {}).get("contentType", "LOCKUP_CONTENT_TYPE_VIDEO") != "LOCKUP_CONTENT_TYPE_VIDEO":
                     continue  # a playlist among the results
                 # the parsers of the channel tabs read this wrapper
@@ -730,40 +738,44 @@ class Channel:
                 vid_id = self._video_id_from_item(item)
                 if vid_id:
                     videos.append(self._video_from_item(item, vid_id, channel_tags))
+        if not known:
+            raise ListingError("a search page holds no known result")
         return videos, continuation
 
-    def _search_generator(self, query: str) -> Iterable[Video]:
-        url = f"{self.channel_url}/search?query={quote_plus(query)}"
+    def _first_search_page(self, url: str) -> Tuple[List[Video], Optional[str], List[str]]:
         data = self._get_data(url)
-        tabs = data.get("contents", {}).get("twoColumnBrowseResultsRenderer", {}).get("tabs", [])
-        try:
-            sections = next(t["expandableTabRenderer"] for t in tabs
-                            if "expandableTabRenderer" in t)["content"]["sectionListRenderer"]["contents"]
-        except (StopIteration, KeyError):
-            raise ValueError(f"No search results section in {url}") from None
+        tabs = data["contents"]["twoColumnBrowseResultsRenderer"]["tabs"]
+        sections = next((t["expandableTabRenderer"]["content"]["sectionListRenderer"]["contents"]
+                         for t in tabs if "expandableTabRenderer" in t), None)
         tags = self._parse_keywords(data.get("metadata", {}).get("channelMetadataRenderer", {}))
         # take the key and visitor data from this page: no second page is read
         self._visitor_data = (data.get("responseContext", {})
                                   .get("webResponseContextExtensionData", {})
                                   .get("ytConfigData", {}).get("visitorData"))
-        videos, continuation = self._search_items(sections, tags)
+        return (*self._search_items(sections, tags), tags)
+
+    def _search_generator(self, query: str) -> Iterable[Video]:
+        url = f"{self.channel_url}/search?query={quote_plus(query)}"
         seen = set()
-        while True:
-            for video in videos:  # YouTube repeats results across pages
-                if video.video_id not in seen:
-                    seen.add(video.video_id)
-                    yield video
-            if not continuation:
-                return
-            if not self._ytcfg:
-                self._ytcfg = get_ytcfg(self._get_html(url))
-            page = json.loads(self._continuation_post(continuation))
-            try:
-                sections = page["onResponseReceivedActions"][0][
-                    "appendContinuationItemsAction"]["continuationItems"]
-            except (KeyError, IndexError, TypeError):
-                raise ValueError(f"No search results in a continuation of {url}") from None
-            videos, continuation = self._search_items(sections, tags)
+        # a TypeError that leaves a generator is swallowed by list(), so no
+        # error of an odd page may leave as it is
+        try:
+            videos, continuation, tags = self._first_search_page(url)
+            while True:
+                for video in videos:  # YouTube repeats results across pages
+                    if video.video_id not in seen:
+                        seen.add(video.video_id)
+                        yield video
+                if not continuation:
+                    return
+                if not self._ytcfg:
+                    self._ytcfg = get_ytcfg(self._get_html(url))
+                page = json.loads(self._continuation_post(continuation))
+                videos, continuation = self._search_items(
+                    page["onResponseReceivedActions"][0]["appendContinuationItemsAction"]["continuationItems"],
+                    tags)
+        except (AttributeError, IndexError, KeyError, TypeError, ValueError) as exc:
+            raise ListingError(f"Cannot read a search page of {url}: {exc!r}") from exc
 
     def search(self, query: str) -> Iterable[Video]:
         """Videos of this channel that match ``query``, as YouTube ranks them.
