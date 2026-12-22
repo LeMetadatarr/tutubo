@@ -242,6 +242,16 @@ def _text_of(node: Any) -> Optional[str]:
     return None
 
 
+def title_from_item(item: dict) -> Optional[str]:
+    """Title of a playlist item, or ``None`` when it has none."""
+    prv = item.get("playlistVideoRenderer")
+    if prv:
+        title = prv.get("title", {})
+        return "".join(r.get("text", "") for r in title.get("runs", [])) or title.get("simpleText")
+    return (item.get("lockupViewModel", {}).get("metadata", {})
+                .get("lockupMetadataViewModel", {}).get("title", {}).get("content"))
+
+
 def duration_from_item(item: dict) -> Optional[int]:
     """Duration in seconds of a listing item, or ``None`` when it has none.
 

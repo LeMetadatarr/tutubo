@@ -261,6 +261,8 @@ pl.video_urls     # list[str]: all video watch URLs (fetches all pages)
 pl.videos         # generator of Video objects (one per video)
 ```
 
+Each video of a playlist has its `video_id`, `title` and `duration_seconds`.
+
 Construct a `Playlist` directly from any URL containing a `list=` parameter:
 
 ```python
