@@ -1,0 +1,145 @@
+{
+ "metadata": {
+  "channelMetadataRenderer": {
+   "title": "HorrorBabble",
+   "keywords": ""
+  }
+ },
+ "contents": {
+  "twoColumnBrowseResultsRenderer": {
+   "tabs": [
+    {
+     "expandableTabRenderer": {
+      "title": "Search",
+      "content": {
+       "sectionListRenderer": {
+        "contents": [
+         {
+          "itemSectionRenderer": {
+           "contents": [
+            {
+             "videoRenderer": {
+              "videoId": "2jKcype2Ei4",
+              "publishedTimeText": {
+               "simpleText": "3y ago"
+              },
+              "title": {
+               "runs": [
+                {
+                 "text": "\"The Call of Cthulhu\" by H. P. Lovecraft / 2023 Recording + Subtitles"
+                }
+               ]
+              },
+              "descriptionSnippet": {
+               "runs": [
+                {
+                 "text": "*This is the second HorrorBabble recording of TCoC*\n\n\"The Call of Cthulhu\" is a Cthulhu Mythos story by H. P. Lovecraft. First published in Weird Tales in February 1928, it was given the following..."
+                }
+               ]
+              },
+              "lengthText": {
+               "simpleText": "1:29:36"
+              },
+              "shortViewCountText": {
+               "simpleText": "831K"
+              },
+              "viewCountText": {
+               "simpleText": "831,738 views"
+              }
+             }
+            }
+           ]
+          }
+         },
+         {
+          "itemSectionRenderer": {
+           "contents": [
+            {
+             "videoRenderer": {
+              "videoId": "Va7WZT1lVsc",
+              "publishedTimeText": {
+               "simpleText": "9y ago"
+              },
+              "title": {
+               "runs": [
+                {
+                 "text": "\"The Case of Charles Dexter Ward\" by H. P. Lovecraft"
+                }
+               ]
+              },
+              "descriptionSnippet": {
+               "runs": [
+                {
+                 "text": "\"The Case of Charles Dexter Ward\" is a short novel by H. P. Lovecraft, written in early 1927. The novel, set in 1928, describes how Charles Dexter Ward becomes obsessed with his distant ancestor,..."
+                }
+               ]
+              },
+              "lengthText": {
+               "simpleText": "5:21:13"
+              },
+              "shortViewCountText": {
+               "simpleText": "578K"
+              },
+              "viewCountText": {
+               "simpleText": "578,004 views"
+              }
+             }
+            }
+           ]
+          }
+         },
+         {
+          "itemSectionRenderer": {
+           "contents": [
+            {
+             "videoRenderer": {
+              "videoId": "UJDIvebdG8U",
+              "publishedTimeText": {
+               "simpleText": "8y ago"
+              },
+              "title": {
+               "runs": [
+                {
+                 "text": "THE CTHULHU MYTHOS by H. P. Lovecraft (2018 Edition)"
+                }
+               ]
+              },
+              "descriptionSnippet": {
+               "runs": [
+                {
+                 "text": "*This is the 2018 CM edition*\n\nThe Cthulhu Mythos is a system of entities, books, and locations created by H. P. Lovecraft. \n\nThis collection adheres to Lovecraft: A Look Behind the Cthulhu..."
+                }
+               ]
+              },
+              "lengthText": {
+               "simpleText": "22:02:27"
+              },
+              "shortViewCountText": {
+               "simpleText": "2.5M"
+              },
+              "viewCountText": {
+               "simpleText": "2,512,504 views"
+              }
+             }
+            }
+           ]
+          }
+         },
+         {
+          "continuationItemRenderer": {
+           "continuationEndpoint": {
+            "continuationCommand": {
+             "token": "NEXT-PAGE"
+            }
+           }
+          }
+         }
+        ]
+       }
+      }
+     }
+    }
+   ]
+  }
+ }
+}

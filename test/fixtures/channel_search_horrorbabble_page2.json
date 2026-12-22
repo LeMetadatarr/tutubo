@@ -1,0 +1,84 @@
+{
+ "onResponseReceivedActions": [
+  {
+   "appendContinuationItemsAction": {
+    "continuationItems": [
+     {
+      "itemSectionRenderer": {
+       "contents": [
+        {
+         "videoRenderer": {
+          "videoId": "WBm4JGA8P3c",
+          "publishedTimeText": {
+           "simpleText": "4 years ago"
+          },
+          "title": {
+           "runs": [
+            {
+             "text": "\"The Guardian of the Book\" / Tales of the Mythos"
+            }
+           ]
+          },
+          "descriptionSnippet": {
+           "runs": [
+            {
+             "text": "Obscure Tales of the Cthulhu Mythos\nEpisode 1: \"The Guardian of the Book\" by Henry Hasse\nWeird Tales, March 1937\n“A strange and curious tale of cosmic horror, of the Outer Ones from beyond..."
+            }
+           ]
+          },
+          "lengthText": {
+           "simpleText": "1:21:30"
+          },
+          "shortViewCountText": {
+           "simpleText": "131K views"
+          },
+          "viewCountText": {
+           "simpleText": "131,321 views"
+          }
+         }
+        }
+       ]
+      }
+     },
+     {
+      "itemSectionRenderer": {
+       "contents": [
+        {
+         "videoRenderer": {
+          "videoId": "NiaUvT-Ayn8",
+          "publishedTimeText": {
+           "simpleText": "8 years ago"
+          },
+          "title": {
+           "runs": [
+            {
+             "text": "\"The Picture in the House\" by H. P. Lovecraft"
+            }
+           ]
+          },
+          "descriptionSnippet": {
+           "runs": [
+            {
+             "text": "\"The Picture in the House\" is a short story written by H. P. Lovecraft. It was written on December 12, 1920, and first published in the July issue of The National Amateur, 1921. In the tale,..."
+            }
+           ]
+          },
+          "lengthText": {
+           "simpleText": "23:41"
+          },
+          "shortViewCountText": {
+           "simpleText": "67K views"
+          },
+          "viewCountText": {
+           "simpleText": "67,436 views"
+          }
+         }
+        }
+       ]
+      }
+     }
+    ]
+   }
+  }
+ ]
+}

@@ -35,7 +35,7 @@ def playlist_id(url: str) -> str:
 
 def channel_name(url: str) -> str:
     """Return the canonical channel URI path (e.g. ``/@LofiGirl`` or ``/c/name``)."""
-    pattern = r"(?:https?://)?(?:www\.)?youtube\.com/(?:(user|channel|c)(?:/))?@?([%\d\w_\-]+)"
+    pattern = r"(?:https?://)?(?:www\.)?youtube\.com/(?:(user|channel|c)(?:/))?@?([%\w.\-]+)"
     m = re.search(pattern, url)
     if not m:
         raise ValueError(f"Could not parse channel URL: {url}")
@@ -48,6 +48,10 @@ def channel_name(url: str) -> str:
 # ---------------------------------------------------------------------------
 # HTML → JSON extraction
 # ---------------------------------------------------------------------------
+
+class ListingError(RuntimeError):
+    """A page of a listing cannot be read."""
+
 
 class _HTMLParseError(Exception):
     pass
@@ -136,20 +140,31 @@ class DeferredGeneratorList:
     def __init__(self, generator: Iterator[Any]) -> None:
         self.gen: Iterator[Any] = generator
         self._elements: List[Any] = []
+        self._error: Optional[BaseException] = None
+
+    def _pull(self) -> bool:
+        """Add the next element; ``False`` when there is none. An error of the
+        generator is raised again by each later read past the elements."""
+        if self._error:
+            raise self._error
+        try:
+            self._elements.append(next(self.gen))
+        except StopIteration:
+            return False
+        except BaseException as exc:
+            self._error = exc
+            raise
+        return True
 
     def _fetch_up_to(self, index: int) -> None:
         """Pull from the generator until ``_elements`` covers ``index``."""
-        while len(self._elements) <= index:
-            try:
-                self._elements.append(next(self.gen))
-            except StopIteration:
-                break
+        while len(self._elements) <= index and self._pull():
+            pass
 
     def _fetch_all(self) -> None:
         """Drain the generator into ``_elements``."""
-        for item in self.gen:
-            self._elements.append(item)
-        self.gen = iter([])
+        while self._pull():
+            pass
 
     def __getitem__(self, key: Any) -> Any:
         if isinstance(key, int):
