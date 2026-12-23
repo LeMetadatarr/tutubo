@@ -14,7 +14,7 @@ from tutubo import backoff
 from tutubo._innertube import search as _innertube_search
 from tutubo._utils import ListingError
 from tutubo.transport import make_session, resolve_family
-from tutubo.channel import Channel, Video, Playlist
+from tutubo.channel import Channel, Video, Playlist, _check_alerts
 from tutubo.models import (
     VideoPreview, RelatedVideoPreview, ChannelPreview,
     PlaylistPreview, YoutubeMixPreview, RelatedSearch,
@@ -239,7 +239,7 @@ class YoutubeSearch:
             if 'contents' in raw_results:
                 sections = (
                     raw_results['contents']['twoColumnSearchResultsRenderer']
-                    ['primaryContents']['sectionListRenderer']['contents']
+                    ['primaryContents']['sectionListRenderer'].get('contents', [])
                 )
             else:
                 sections = raw_results['onResponseReceivedCommands'][0][
@@ -250,6 +250,7 @@ class YoutubeSearch:
             else:
                 known = not sections or any(
                     'itemSectionRenderer' in s or 'continuationItemRenderer' in s for s in sections)
+                _check_alerts(raw_results)
         except (AttributeError, KeyError, IndexError, TypeError) as exc:
             raise ListingError(f"a search reply of {self.query!r} holds no result list") from exc
         if not known:
@@ -269,7 +270,7 @@ class YoutubeSearch:
                 'continuationCommand']['token']
 
         if item_renderer:
-            raw_video_list = item_renderer['contents']
+            raw_video_list = item_renderer.get('contents', [])
             for video_details in raw_video_list:
                 if video_details.get('searchPyvRenderer', {}).get('ads'):
                     continue

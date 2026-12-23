@@ -56,6 +56,25 @@ def _kinds(sections: list) -> set:
     return kinds
 
 
+#: renderers that hold a list; YouTube leaves their ``contents`` out when it is empty
+_CONTAINERS = frozenset(("sectionListRenderer", "itemSectionRenderer", "playlistVideoListRenderer",
+                         "richGridRenderer"))
+
+
+def _holds_nothing(part: dict) -> bool:
+    """Whether ``part`` is a known container without an entry."""
+    return bool(part) and all(
+        name in _CONTAINERS and isinstance(body, dict) and all(map(_holds_nothing, body.get("contents", [])))
+        for name, body in part.items())
+
+
+def _check_alerts(data: dict) -> None:
+    """``ListingError`` for an empty page that carries an error."""
+    alerts = data.get("alerts", [])
+    if any(alert.get("alertRenderer", {}).get("type") == "ERROR" for alert in alerts):
+        raise ListingError(f"an empty page with an error: {alerts}"[:300])
+
+
 def _tab_name(tab: dict) -> str:
     url = tab.get("endpoint", {}).get("commandMetadata", {}).get("webCommandMetadata", {}).get("url", "")
     return url.split("?")[0].rsplit("/", 1)[-1]
@@ -327,7 +346,7 @@ class Playlist:
         items = None
         try:
             sections = data["contents"]["twoColumnBrowseResultsRenderer"]["tabs"][0][
-                "tabRenderer"]["content"]["sectionListRenderer"]["contents"]
+                "tabRenderer"]["content"]["sectionListRenderer"].get("contents", [])
         except (KeyError, IndexError, TypeError):
             sections = None
         for section in sections or []:
@@ -339,16 +358,14 @@ class Playlist:
             except (KeyError, TypeError):
                 continue
             if contents and "playlistVideoListRenderer" in contents[0]:
-                items = contents[0]["playlistVideoListRenderer"].get("contents")
-                if items is None:
-                    raise ListingError("a video list of a playlist has no contents")
+                items = contents[0]["playlistVideoListRenderer"].get("contents", [])
             elif any("lockupViewModel" in c for c in contents):
                 items = contents
         if items is None:
             if sections is not None:
                 kinds = _kinds(sections)
-                if (not sections or _MESSAGES & kinds
-                        or any(x.get("itemSectionRenderer", {}).get("contents") == [] for x in sections)):
+                if _MESSAGES & kinds or all(map(_holds_nothing, sections)):
+                    _check_alerts(data)
                     return [], None
                 raise ListingError("a playlist page holds no known list")
             if isinstance(data, dict) and "contents" in data:
@@ -373,6 +390,8 @@ class Playlist:
                 logger.debug("skipped a playlist item: %s", list(item))
         if items and not entries and not any(_KNOWN_ITEMS & item.keys() for item in items):
             raise ListingError("a playlist page holds no known item")
+        if not items and "contents" in data:
+            _check_alerts(data)
         return entries, continuation
 
     def _continuation_post(self, token: str) -> str:
@@ -727,10 +746,14 @@ class Channel:
                 return [], None
             content = tab.get("content", {})
             if "richGridRenderer" not in content:
-                if _MESSAGES & _kinds(content.get("sectionListRenderer", {}).get("contents", [])):
+                if (_MESSAGES & _kinds(content.get("sectionListRenderer", {}).get("contents", []))
+                        or _holds_nothing(content)):
+                    _check_alerts(data)
                     return [], None
                 raise ListingError(f"the {tab_suffix} tab holds no known list")
             items = content["richGridRenderer"].get("contents", [])
+            if not items:
+                _check_alerts(data)
             try:
                 self._visitor_data = (
                     data["responseContext"]
@@ -822,21 +845,24 @@ class Channel:
                 vid_id = self._video_id_from_item(item)
                 if vid_id:
                     videos.append(self._video_from_item(item, vid_id, channel_tags))
-        if not known:
+        if not known and not all(map(_holds_nothing, sections)):
             raise ListingError("a search page holds no known result")
         return videos, continuation
 
     def _first_search_page(self, url: str) -> Tuple[List[Video], Optional[str], List[str]]:
         data = self._get_data(url)
         tabs = data["contents"]["twoColumnBrowseResultsRenderer"]["tabs"]
-        sections = next((t["expandableTabRenderer"]["content"]["sectionListRenderer"]["contents"]
+        sections = next((t["expandableTabRenderer"]["content"]["sectionListRenderer"].get("contents", [])
                          for t in tabs if "expandableTabRenderer" in t), None)
         tags = self._parse_keywords(data.get("metadata", {}).get("channelMetadataRenderer", {}))
         # take the key and visitor data from this page: no second page is read
         self._visitor_data = (data.get("responseContext", {})
                                   .get("webResponseContextExtensionData", {})
                                   .get("ytConfigData", {}).get("visitorData"))
-        return (*self._search_items(sections, tags), tags)
+        videos, continuation = self._search_items(sections, tags)
+        if not videos:
+            _check_alerts(data)
+        return videos, continuation, tags
 
     def _search_generator(self, query: str) -> Iterable[Video]:
         url = f"{self.channel_url}/search?query={quote_plus(query)}"
@@ -995,8 +1021,10 @@ class Channel:
         tab = next((t for t in tabs if _tab_name(t) == "playlists" and "content" in t), None)
         if not ids and tab is not None:
             kinds = _kinds(tab["content"].get("sectionListRenderer", {}).get("contents", []))
-            if not _MESSAGES & kinds and (playlists or not {"gridRenderer", "shelfRenderer"} & kinds):
+            if not (_MESSAGES & kinds or _holds_nothing(tab["content"])) and (
+                    playlists or not {"gridRenderer", "shelfRenderer"} & kinds):
                 raise ListingError("the playlists tab holds no known list")
+            _check_alerts(data)
         return ids, continuation
 
     def _playlist_generator(self) -> Iterable[Playlist]:
@@ -1076,10 +1104,14 @@ class Channel:
                 continue
             content = tab["content"]
             if "richGridRenderer" not in content:
-                if _MESSAGES & _kinds(content.get("sectionListRenderer", {}).get("contents", [])):
+                if (_MESSAGES & _kinds(content.get("sectionListRenderer", {}).get("contents", []))
+                        or _holds_nothing(content)):
+                    _check_alerts(data)
                     continue
                 raise ListingError("the podcasts tab holds no known list")
             items = content["richGridRenderer"].get("contents", [])
+            if not items:
+                _check_alerts(data)
             known = not items
             for item in items:
                 lvm = item.get("richItemRenderer", {}).get("content", {}).get("lockupViewModel", {})
