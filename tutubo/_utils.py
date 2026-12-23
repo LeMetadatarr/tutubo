@@ -18,6 +18,12 @@ logger = logging.getLogger(__name__)
 # URL helpers
 # ---------------------------------------------------------------------------
 
+
+def limit_of(timeout: float) -> dict:
+    """The ``timeout`` argument for another class of the package, only when it is
+    not the default: a subclass or a patch without that argument still works."""
+    return {} if timeout == 30 else {"timeout": timeout}
+
 def video_id(url: str) -> str:
     """Extract the 11-character video ID from a YouTube URL."""
     m = re.search(r"(?:v=|\/)([0-9A-Za-z_-]{11}).*", url)

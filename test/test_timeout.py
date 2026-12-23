@@ -5,6 +5,7 @@ import pytest
 
 from tutubo import _innertube
 from tutubo.channel import Channel, Playlist, PodcastPreview
+from tutubo.models import ChannelPreview, PlaylistPreview, RelatedSearch
 from tutubo.search import YoutubeSearch, search_yt
 
 
@@ -109,3 +110,37 @@ def test_search_yt_takes_the_time_limit(given, sent):
                       '{"sectionListRenderer": {"contents": []}}}}}')
     assert list(search_yt("x", session=session, **given)) == []
     assert session.limits == [sent]
+
+
+class Old:
+    """A class of a caller, or a patch, written without a time limit."""
+
+    made = []
+
+    def __init__(self, url, session=None, family=None, preview=True):
+        self.made.append(url)
+
+    def iterate_youtube(self, max_res=-1):
+        return iter(())
+
+
+def test_a_class_without_a_time_limit_still_works(monkeypatch):
+    Old.made = []
+    for target in ("tutubo.models.Playlist", "tutubo.models.Channel", "tutubo.channel.Playlist",
+                   "tutubo.search.YoutubeSearch"):
+        monkeypatch.setattr(target, Old)
+    monkeypatch.setattr(PlaylistPreview, "playlist_url", "p")
+    monkeypatch.setattr(ChannelPreview, "channel_url", "c")
+    monkeypatch.setattr(RelatedSearch, "query", "q")
+    listing = Channel("https://youtube.com/@x", session=Session())
+    listing._get_data = lambda url: {}
+    listing._extract_playlist_ids = lambda data: (["L"], None)
+
+    PlaylistPreview({}).get()
+    ChannelPreview({}).get()
+    RelatedSearch({}).get()
+    PodcastPreview("t", "P").get()
+    list(listing.playlists)
+    list(search_yt("y"))
+    assert Old.made == ["p", "c", "q", "https://www.youtube.com/playlist?list=P",
+                        "https://www.youtube.com/playlist?list=L", "y"]

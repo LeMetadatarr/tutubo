@@ -11,7 +11,11 @@ A failed request or reply in a channel, a playlist, a video search or a caption 
 | `NotFound` | YouTube answered HTTP 404 or 410 for a page. It has `status` |
 | `Unavailable` | No usable answer: time limit, connection, 429, 5xx or a block page. It has `status` and `retry_after` |
 | `AccessDenied` | HTTP 401 or 403 without a block page. A subclass of `Unavailable` |
-| `UnreadableReply` | The parser does not know the reply, or YouTube answered HTTP 400. `ListingError` is one |
+| `UnreadableReply` | The parser does not know the reply, or YouTube answered HTTP 400, or the reply holds a number or a depth over the limit of Python. `ListingError` is one |
+
+A malformed address or header is a fault of the caller, not `Unavailable`: a channel or playlist raises the error of the request library, a search a `RuntimeError` and a caption listing a `CaptionError`.
+
+An error that a `raise_for_status` hook of a session raises with its reply follows the table. An error without an HTTP error status has no `status`.
 
 A bot challenge that `CloudflareSession` cannot pass is `Unavailable`, also a `RuntimeError`.
 

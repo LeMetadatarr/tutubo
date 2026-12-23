@@ -21,7 +21,8 @@ from typing import List, Optional, Tuple
 from urllib.parse import parse_qs, urlparse
 
 from tutubo import backoff
-from tutubo.errors import HTTP_ERRORS, REQUEST_ERRORS, TutuboError, Unavailable, UnreadableReply, also, refused
+from tutubo.errors import (CALLER_ERRORS, HTTP_ERRORS, REQUEST_ERRORS, TutuboError, Unavailable, UnreadableReply,
+                           also, refused, status_of)
 from tutubo._utils import _HTMLParseError, page_info, player_response, video_id as _video_id
 from tutubo.transport import default_session, make_session
 
@@ -168,8 +169,16 @@ def watch_player(video: str, session: Optional[object] = None,
             cookies=_YT_COOKIES,
             timeout=30,
         )
+    except CALLER_ERRORS as exc:
+        raise CaptionError(f"could not read the watch page of {vid}: {exc}") from exc
     except REQUEST_ERRORS + (ConnectionError, TimeoutError, RuntimeError) as exc:
-        raise also(Unavailable, CaptionError)(f"could not read the watch page of {vid}: {exc}") from exc
+        reply = getattr(exc, "response", None)
+        if status_of(exc):  # a raise_for_status hook of the session
+            raise refused(f"could not read the watch page of {vid}", status_of(exc), getattr(reply, "headers", None),
+                          getattr(reply, "text", ""), CaptionError, item=True, response=reply, original=exc) from exc
+        error = also(Unavailable, CaptionError)(f"could not read the watch page of {vid}: {exc}")
+        error.response, error.request = reply, getattr(exc, "request", None)
+        raise error from exc
     except Exception as exc:
         raise CaptionError(f"could not read the watch page of {vid}: {exc}") from exc
     status = getattr(resp, "status_code", 200)
