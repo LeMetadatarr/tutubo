@@ -473,6 +473,8 @@ def lockup_preview(lockup: dict) -> Optional[YoutubePreview]:
     stacked = image.get("collectionThumbnailViewModel", {}).get("primaryThumbnail", image)
     thumbnail = stacked.get("thumbnailViewModel", {})
     sources = thumbnail.get("image", {}).get("sources", [])
+    if not sources and lockup.get("contentType") != "LOCKUP_CONTENT_TYPE_VIDEO":
+        return None  # a playlist or a mix has no other picture
     badges = []  # the duration or live mark of a video, the video count of a playlist
     for overlay in thumbnail.get("overlays", []):
         found = (overlay.get("thumbnailBottomOverlayViewModel", {}).get("badges", [])

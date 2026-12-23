@@ -8,7 +8,12 @@
 
 `YoutubeSearch(query, timeout=5)` and `search_yt(query, timeout=5)` set the limit in seconds of each request. The default is 30. The objects that its results give get the same value.
 
-A search reads videos, Shorts, movies, playlists, podcasts, mixes, channels and shelves, in the order of the page. A Short has no uploader, no duration, no age and no exact view count: `author` and `published_time` are `""` and `length` is 0. A Short is never a movie. A movie has no view count.
+A search reads videos, playlists, mixes, channels and shelves, in the order of the page. YouTube also sends results in other layouts, which a search gives only when you ask:
+
+- `shorts=True` gives Shorts. A Short has no uploader, no duration, no age and no exact view count: `author` and `published_time` are `""` and `length` is 0. A Short is never a movie. A Short is given once, and not when the page also has it as a video.
+- `extra_layouts=True` gives movies, and the videos, playlists, podcasts and mixes that come as lockups or in cards. A movie and a video lockup have no view count.
+
+`YoutubeSearch`, `search_yt` and the factory classmethods take both. These results stand between the others, so they count towards `max_res` and move other results down.
 
 A search raises `ListingError` for a reply in which the parser knows nothing. A result that it does not read is skipped, and the debug log names it. A search without a match gives nothing. A later page of another layout, after results came, ends the search with a warning.
 
@@ -304,7 +309,7 @@ All accept `max_res=-1`. For albums, playlists, and artists, tutubo automaticall
 
 ## Convenience functions
 
-### `search_yt(query, as_dict=True, parse=False, max_res=50)`
+### `search_yt(query, as_dict=True, parse=False, max_res=50, shorts=False, extra_layouts=False)`
 
 `tutubo/search.py:572`
 

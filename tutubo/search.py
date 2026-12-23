@@ -55,6 +55,20 @@ def _other_layouts(entry: dict) -> Iterator:
                     yield lockup_preview(item["lockupViewModel"])
 
 
+def _full_video_ids(entries: list, extra_layouts: bool) -> set:
+    """Ids of the videos of a page that come with all their fields."""
+    found = [entry["videoRenderer"] for entry in entries if "videoRenderer" in entry]
+    for entry in entries:
+        shelf = entry.get("shelfRenderer", {}).get("content", {}).get("verticalListRenderer", {})
+        found += [item.get("videoRenderer", {}) for item in shelf.get("items", [])]
+    ids = {video.get("videoId") for video in found}
+    if extra_layouts:
+        for entry in entries:
+            ids.update(preview.video_id for preview in _other_layouts(entry)
+                       if isinstance(preview, VideoPreview) and not preview._raw_data.get("isShort"))
+    return ids
+
+
 class SearchType(enum.IntEnum):
     """Filter applied while iterating raw search-result sections."""
 
@@ -96,6 +110,7 @@ class YoutubeSearch:
     # ------------------------------------------------------------------
 
     _timeout: float = 30  # an object built without the constructor
+    shorts = extra_layouts = False
 
     @classmethod
     def for_movies(cls, query: str, **kwargs) -> "YoutubeSearch":
@@ -202,14 +217,18 @@ class YoutubeSearch:
 
     def __init__(self, query: str, preview: bool = True, thumbnail_url: str = "",
                  session: Optional[object] = None,
-                 family: Optional[str] = None, timeout: float = 30) -> None:
-        """``session`` or ``family`` ("ipv4" / "ipv6") route the search and the
+                 family: Optional[str] = None, timeout: float = 30,
+                 shorts: bool = False, extra_layouts: bool = False) -> None:
+        """``shorts`` also gives Shorts. ``extra_layouts`` also gives the movies,
+        lockups and cards. Both add results in front of others, so ``max_res``
+        then counts them. ``session`` or ``family`` ("ipv4" / "ipv6") route the search and the
         objects its results upgrade to through that session; with neither (and
         no module default family) searches use stdlib ``urllib``."""
         if session is None and resolve_family(family) is not None:
             session = make_session(family)
         self._session = session
         self._timeout = timeout
+        self.shorts, self.extra_layouts = shorts, extra_layouts
         self.query: str = query
         self.preview: bool = preview
         self.thumbnail_url: str = thumbnail_url
@@ -264,7 +283,10 @@ class YoutubeSearch:
             logger.warning("search %r ends early: %s", self.query, exc)
 
     def _parse_pages(self, continuation: Optional[str] = None,
-                     search_type: SearchType = SearchType.ALL) -> Iterator:
+                     search_type: SearchType = SearchType.ALL,
+                     given: Optional[set] = None) -> Iterator:
+        """``given`` holds the ids of the Shorts that an earlier page or this one gave."""
+        given = set() if given is None else given
         raw_results = self.fetch_query(continuation)
 
         try:
@@ -303,8 +325,15 @@ class YoutubeSearch:
 
         if item_renderer:
             raw_video_list = item_renderer.get('contents', [])
+            full = _full_video_ids(raw_video_list, self.extra_layouts) if self.shorts else set()
             for video_details in raw_video_list:
-                for preview in _other_layouts(video_details):
+                is_shorts = "gridShelfViewModel" in video_details
+                wanted = self.shorts if is_shorts else self.extra_layouts
+                for preview in _other_layouts(video_details) if wanted else ():
+                    if is_shorts and preview is not None:
+                        if preview.video_id in full or preview.video_id in given:
+                            continue
+                        given.add(preview.video_id)
                     if preview is None:
                         logger.debug("skipped a result of another layout: %s", list(video_details))
                     elif search_type in (SearchType.ALL, SearchType.YOUTUBE, _SEARCH_TYPES[type(preview)]):
@@ -362,7 +391,7 @@ class YoutubeSearch:
                     logger.debug("skipped a search result: %s", list(video_details))
 
         if next_continuation:
-            yield from self._parse_pages(next_continuation, search_type)
+            yield from self._parse_pages(next_continuation, search_type, given)
 
     # ------------------------------------------------------------------
     # Typed result iterators
@@ -664,13 +693,15 @@ class YoutubeMusicSearch:
 
 
 def search_yt(query: str, as_dict: bool = True, parse: bool = False, max_res: int = 50,
-              session: Optional[object] = None, family: Optional[str] = None, timeout: float = 30) -> Iterator:
+              session: Optional[object] = None, family: Optional[str] = None, timeout: float = 30,
+              shorts: bool = False, extra_layouts: bool = False) -> Iterator:
     """Convenience generator: yield ``max_res`` search results for ``query``.
 
     With ``as_dict=True`` items come out as plain dicts (``.as_dict``).
     With ``parse=True`` previews are upgraded to full objects (extra HTTP per item).
     """
-    s = YoutubeSearch(query, preview=not parse, session=session, family=family, **limit_of(timeout))
+    s = YoutubeSearch(query, preview=not parse, session=session, family=family,
+                      shorts=shorts, extra_layouts=extra_layouts, **limit_of(timeout))
     for v in s.iterate_youtube(max_res=max_res):
         if as_dict:
             yield v.as_dict
