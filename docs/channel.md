@@ -127,6 +127,10 @@ YouTube matches words of the title and of the description, so a result can lack 
 
 ---
 
+## Pages of another layout
+
+`videos`, `shorts`, `streams`, `playlists`, `playlist_urls`, `podcasts` and the videos of a `Playlist` raise `ListingError` for a page or a continuation reply in which the parser knows nothing. An item that it does not know is skipped, and the debug log names it. A list that YouTube leaves out or sends empty has no items, unless the page has an error alert: then the call raises `ListingError`. A later page of another layout, after items came, ends the list with a warning. `Playlist.thumbnail_url` gives `None` with a warning for a playlist that cannot be parsed. A channel without videos, an empty tab and an empty playlist give an empty list.
+
 ## Shorts tab: `channel.shorts`
 
 `tutubo/channel.py:603`

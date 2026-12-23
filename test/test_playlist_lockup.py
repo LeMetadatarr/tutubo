@@ -71,8 +71,8 @@ def test_playlist_yields_videos_from_page_html(load_fixture):
         def post(self, url, json=None, **kw):
             self.posts.append(json)
 
-            class _Empty:
-                text = "{}"
+            class _Empty:  # the last page of the list
+                text = '{"onResponseReceivedActions": [{"appendContinuationItemsAction": {"continuationItems": []}}]}'
 
                 def raise_for_status(self):
                     pass

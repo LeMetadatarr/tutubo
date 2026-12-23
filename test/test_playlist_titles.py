@@ -26,7 +26,7 @@ def _playlist(data):
 
         def post(self, *a, **kw):
             resp = _Resp()
-            resp.text = "{}"
+            resp.text = '{"onResponseReceivedActions": [{"appendContinuationItemsAction": {"continuationItems": []}}]}'  # the last page of the list
             return resp
 
     return Playlist("https://www.youtube.com/playlist?list=PL1",

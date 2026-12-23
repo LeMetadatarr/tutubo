@@ -7,12 +7,14 @@ typed previews / full objects.  ``YoutubeMusicSearch`` wraps the YT Music API
 from __future__ import annotations
 
 import enum
+import logging
 from typing import Callable, Iterator, Optional
 
 from tutubo import backoff
 from tutubo._innertube import search as _innertube_search
+from tutubo._utils import ListingError
 from tutubo.transport import make_session, resolve_family
-from tutubo.channel import Channel, Video, Playlist
+from tutubo.channel import Channel, Video, Playlist, _check_alerts
 from tutubo.models import (
     VideoPreview, RelatedVideoPreview, ChannelPreview,
     PlaylistPreview, YoutubeMixPreview, RelatedSearch,
@@ -21,6 +23,16 @@ from tutubo.ytmus import (
     MusicTrack, MusicVideo, MusicAlbum, MusicPlaylist, MusicArtist,
     search_yt_music as search_yt_music,  # re-exported via tutubo package
 )
+
+
+logger = logging.getLogger(__name__)
+
+#: results that YouTube sends; not every one is read
+_KNOWN_RESULTS = frozenset((
+    "videoRenderer", "lockupViewModel", "shelfRenderer", "radioRenderer", "playlistRenderer", "channelRenderer",
+    "horizontalCardListRenderer", "didYouMeanRenderer", "backgroundPromoRenderer", "messageRenderer",
+    "searchPyvRenderer", "movieRenderer", "gridShelfViewModel", "reelShelfRenderer", "adSlotRenderer",
+    "showingResultsForRenderer", "includingResultsForRenderer"))
 
 
 class SearchType(enum.IntEnum):
@@ -208,25 +220,41 @@ class YoutubeSearch:
 
     def _iterate_and_parse(self, continuation: Optional[str] = None,
                            search_type: SearchType = SearchType.ALL) -> Iterator:
-        for r in self._parse_pages(continuation, search_type):
-            r._session = self._session
-            yield r
+        read = False
+        try:
+            for r in self._parse_pages(continuation, search_type):
+                r._session = self._session
+                read = True
+                yield r
+        except ListingError as exc:  # a later page: keep what came
+            if not read:
+                raise
+            logger.warning("search %r ends early: %s", self.query, exc)
 
     def _parse_pages(self, continuation: Optional[str] = None,
                      search_type: SearchType = SearchType.ALL) -> Iterator:
         raw_results = self.fetch_query(continuation)
 
         try:
-            sections = (
-                raw_results['contents']['twoColumnSearchResultsRenderer']
-                ['primaryContents']['sectionListRenderer']['contents']
-            )
-        except KeyError:
-            try:
+            if 'contents' in raw_results:
+                sections = (
+                    raw_results['contents']['twoColumnSearchResultsRenderer']
+                    ['primaryContents']['sectionListRenderer'].get('contents', [])
+                )
+            else:
                 sections = raw_results['onResponseReceivedCommands'][0][
-                    'appendContinuationItemsAction']['continuationItems']
-            except (KeyError, IndexError):
-                return
+                    'appendContinuationItemsAction'].get('continuationItems', [])
+            entries = [entry for s in sections for entry in s.get('itemSectionRenderer', {}).get('contents', [])]
+            if entries:
+                known = any(_KNOWN_RESULTS & entry.keys() for entry in entries)
+            else:
+                known = not sections or any(
+                    'itemSectionRenderer' in s or 'continuationItemRenderer' in s for s in sections)
+                _check_alerts(raw_results)
+        except (AttributeError, KeyError, IndexError, TypeError) as exc:
+            raise ListingError(f"a search reply of {self.query!r} holds no result list") from exc
+        if not known:
+            raise ListingError(f"a search page of {self.query!r} holds no known result")
 
         item_renderer = None
         continuation_renderer = None
@@ -242,7 +270,7 @@ class YoutubeSearch:
                 'continuationCommand']['token']
 
         if item_renderer:
-            raw_video_list = item_renderer['contents']
+            raw_video_list = item_renderer.get('contents', [])
             for video_details in raw_video_list:
                 if video_details.get('searchPyvRenderer', {}).get('ads'):
                     continue
@@ -288,6 +316,9 @@ class YoutubeSearch:
                 elif 'videoRenderer' in video_details and \
                         search_type in (SearchType.ALL, SearchType.YOUTUBE, SearchType.VIDEOS):
                     yield VideoPreview(video_details['videoRenderer'])
+
+                else:
+                    logger.debug("skipped a search result: %s", list(video_details))
 
         if next_continuation:
             yield from self._parse_pages(next_continuation, search_type)

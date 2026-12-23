@@ -357,8 +357,9 @@ def test_previews_hand_session_to_upgraded_objects(monkeypatch, load_fixture):
     import tutubo.search as search_mod
     from tutubo import YoutubeSearch
     page = load_fixture("search_rob_zombie")
+    end = {"onResponseReceivedCommands": [{"appendContinuationItemsAction": {"continuationItems": []}}]}
     monkeypatch.setattr(search_mod, "_innertube_search",
-                        lambda q, c=None, session=None: {} if c else page)
+                        lambda q, c=None, session=None: end if c else page)
     s = YoutubeSearch("rob zombie", family="ipv4")
     previews = list(s._iterate_and_parse())
     assert previews and all(p._session is s._session for p in previews)

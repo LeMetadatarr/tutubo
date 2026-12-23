@@ -39,10 +39,72 @@ def _continuation_token(item: dict) -> Optional[str]:
                           .get("token"))
     return None
 
+#: parts of a list that hold no video but belong to a known page
+_KNOWN_ITEMS = frozenset(("richSectionRenderer", "adSlotRenderer", "messageRenderer", "backgroundPromoRenderer",
+                          "continuationItemRenderer", "continuationItemViewModel"))
+#: how a known page says that it holds nothing
+_MESSAGES = frozenset(("messageRenderer", "backgroundPromoRenderer"))
+
+
+def _kinds(sections: list) -> set:
+    """The renderer names of ``sections`` and of their entries."""
+    kinds = set()
+    for section in sections:
+        kinds.update(section)
+        for entry in section.get("itemSectionRenderer", {}).get("contents", []):
+            kinds.update(entry)
+    return kinds
+
+
+#: renderers that hold a list; YouTube leaves their ``contents`` out when it is empty
+_CONTAINERS = frozenset(("sectionListRenderer", "itemSectionRenderer", "playlistVideoListRenderer",
+                         "richGridRenderer"))
+
+
+def _holds_nothing(part: dict) -> bool:
+    """Whether ``part`` is a known container without an entry."""
+    return bool(part) and all(
+        name in _CONTAINERS and isinstance(body, dict) and all(map(_holds_nothing, body.get("contents", [])))
+        for name, body in part.items())
+
+
+def _check_alerts(data: dict) -> None:
+    """``ListingError`` for an empty page that carries an error."""
+    alerts = data.get("alerts", [])
+    if any(alert.get("alertRenderer", {}).get("type") == "ERROR" for alert in alerts):
+        raise ListingError(f"an empty page with an error: {alerts}"[:300])
+
+
+def _tab_name(tab: dict) -> str:
+    url = tab.get("endpoint", {}).get("commandMetadata", {}).get("webCommandMetadata", {}).get("url", "")
+    return url.split("?")[0].rsplit("/", 1)[-1]
+
+
+def _browse_tabs(data: dict) -> List[dict]:
+    """The tabs of a channel page; ``ListingError`` for a page without them."""
+    try:
+        tabs = [tab.get("tabRenderer", {})
+                for tab in data["contents"]["twoColumnBrowseResultsRenderer"]["tabs"]]
+        if tabs:
+            return tabs
+    except (AttributeError, KeyError, TypeError):
+        pass
+    alerts = data.get("alerts") if isinstance(data, dict) else None
+    raise ListingError(f"a page without channel tabs{f': {alerts}' if alerts else ''}"[:300])
+
+
+def _continuation_items(data: dict) -> list:
+    try:
+        action = data["onResponseReceivedActions"][0]["appendContinuationItemsAction"]
+        return action.get("continuationItems", [])
+    except (AttributeError, KeyError, IndexError, TypeError) as exc:
+        raise ListingError("a continuation reply holds no items") from exc
+
+
 _BROWSE_URL = "https://www.youtube.com/youtubei/v1/browse"
 #: what a page of channel search results can hold; a message says "no match"
-_SEARCH_ENTRIES = frozenset(("videoRenderer", "reelItemRenderer", "lockupViewModel", "playlistRenderer",
-                             "messageRenderer"))
+_SEARCH_ENTRIES = frozenset(("videoRenderer", "reelItemRenderer", "shortsLockupViewModel", "lockupViewModel",
+                             "playlistRenderer", "messageRenderer"))
 _BROWSE_CONTEXT = {
     "client": {"clientName": "WEB", "clientVersion": "2.20200720.00.02"}
 }
@@ -243,10 +305,15 @@ class Playlist:
     def thumbnail_url(self) -> Optional[str]:
         """The playlist's own thumbnail, else the first video's thumbnail, else ``None``."""
         if not self._thumbnail_url:
-            first = next(iter(self.videos), None)
-            self._thumbnail_url = self._page_thumbnail() or (
-                f"https://img.youtube.com/vi/{first.video_id}/hqdefault.jpg"
-                if first else None)
+            self._thumbnail_url = self._page_thumbnail()
+            if not self._thumbnail_url:
+                try:
+                    first = next(iter(self.videos), None)
+                except ListingError as exc:  # a private or missing playlist
+                    logger.warning("no thumbnail of playlist %s: %s", self._playlist_id, exc)
+                    return None
+                if first:
+                    self._thumbnail_url = f"https://img.youtube.com/vi/{first.video_id}/hqdefault.jpg"
         return self._thumbnail_url
 
     def _page_thumbnail(self) -> Optional[str]:
@@ -280,7 +347,7 @@ class Playlist:
         items = None
         try:
             sections = data["contents"]["twoColumnBrowseResultsRenderer"]["tabs"][0][
-                "tabRenderer"]["content"]["sectionListRenderer"]["contents"]
+                "tabRenderer"]["content"]["sectionListRenderer"].get("contents", [])
         except (KeyError, IndexError, TypeError):
             sections = None
         for section in sections or []:
@@ -292,15 +359,19 @@ class Playlist:
             except (KeyError, TypeError):
                 continue
             if contents and "playlistVideoListRenderer" in contents[0]:
-                items = contents[0]["playlistVideoListRenderer"]["contents"]
+                items = contents[0]["playlistVideoListRenderer"].get("contents", [])
             elif any("lockupViewModel" in c for c in contents):
                 items = contents
         if items is None:
-            try:
-                items = data["onResponseReceivedActions"][0][
-                    "appendContinuationItemsAction"]["continuationItems"]
-            except (KeyError, IndexError, TypeError):
-                return [], None
+            if sections is not None:
+                kinds = _kinds(sections)
+                if _MESSAGES & kinds or all(map(_holds_nothing, sections)):
+                    _check_alerts(data)
+                    return [], None
+                raise ListingError("a playlist page holds no known list")
+            if isinstance(data, dict) and "contents" in data:
+                raise ListingError("a playlist page holds no known list")
+            items = _continuation_items(data)
 
         if items:
             token = _continuation_token(items[-1])
@@ -316,6 +387,12 @@ class Playlist:
             if vid_id and vid_id not in seen:
                 entries.append((vid_id, duration_from_item(item), title_from_item(item)))
                 seen.add(vid_id)
+            elif not vid_id:
+                logger.debug("skipped a playlist item: %s", list(item))
+        if items and not entries and not any(_KNOWN_ITEMS & item.keys() for item in items):
+            raise ListingError("a playlist page holds no known item")
+        if not items and "contents" in data:
+            _check_alerts(data)
         return entries, continuation
 
     def _continuation_post(self, token: str) -> str:
@@ -331,10 +408,18 @@ class Playlist:
 
     def _entry_generator(self) -> Iterable[Tuple[str, Optional[int], Optional[str]]]:
         entries, continuation = self._extract_entries(json.dumps(self.data))
+        read = bool(entries)
         yield from entries
         while continuation:
             raw = self._continuation_post(continuation)
-            entries, continuation = self._extract_entries(raw)
+            try:
+                entries, continuation = self._extract_entries(raw)
+            except ListingError as exc:
+                if not read:
+                    raise
+                logger.warning("playlist %s ends early: %s", self._playlist_id, exc)
+                return
+            read = read or bool(entries)
             yield from entries
 
     def _video_id_generator(self) -> Iterable[str]:
@@ -566,6 +651,9 @@ class Channel:
             return content["reelItemRenderer"].get("videoId")
         if "lockupViewModel" in content:
             return content["lockupViewModel"].get("contentId")
+        if "shortsLockupViewModel" in content:
+            return (content["shortsLockupViewModel"].get("onTap", {}).get("innertubeCommand", {})
+                    .get("reelWatchEndpoint", {}).get("videoId"))
         return None
 
     @staticmethod
@@ -575,6 +663,9 @@ class Channel:
         runs = content.get("videoRenderer", {}).get("title", {}).get("runs", [])
         if runs:
             return runs[0].get("text")
+        short = content.get("shortsLockupViewModel")
+        if short:
+            return short.get("overlayMetadata", {}).get("primaryText", {}).get("content")
         lvm = content.get("lockupViewModel", {})
         return (lvm.get("metadata", {})
                    .get("lockupMetadataViewModel", {})
@@ -625,6 +716,10 @@ class Channel:
                     if t:
                         texts.append(t)
             return texts
+        short = content.get("shortsLockupViewModel")
+        if short:
+            views = short.get("overlayMetadata", {}).get("secondaryText", {}).get("content")
+            return [views] if views else []
         # videoRenderer: publishedTimeText + shortViewCountText
         vr = content.get("videoRenderer", {})
         texts = []
@@ -642,36 +737,34 @@ class Channel:
                        channel_tags: Optional[List[str]] = None) -> Tuple[List[Video], Optional[str]]:
         data = json.loads(raw_json) if isinstance(raw_json, str) else raw_json
 
-        # Initial page: find the active tab
-        items = None
-        try:
-            for tab in data["contents"]["twoColumnBrowseResultsRenderer"]["tabs"]:
-                tr = tab.get("tabRenderer", {})
-                url = (tr.get("endpoint", {})
-                         .get("commandMetadata", {})
-                         .get("webCommandMetadata", {})
-                         .get("url", ""))
-                if url.split("?")[0].rsplit("/", 1)[-1] == tab_suffix:
-                    items = tr["content"]["richGridRenderer"]["contents"]
-                    try:
-                        self._visitor_data = (
-                            data["responseContext"]
-                            ["webResponseContextExtensionData"]
-                            ["ytConfigData"]["visitorData"]
-                        )
-                    except (KeyError, TypeError):
-                        pass
-                    break
-        except (KeyError, TypeError):
-            pass
-
-        # Continuation response
-        if items is None:
-            try:
-                items = data["onResponseReceivedActions"][0][
-                    "appendContinuationItemsAction"]["continuationItems"]
-            except (KeyError, IndexError, TypeError):
+        if isinstance(data, dict) and "contents" in data:  # the first page
+            tabs = _browse_tabs(data)
+            tab = next((t for t in tabs if _tab_name(t) == tab_suffix), None)
+            if tab is None and not any(map(_tab_name, tabs)):
+                raise ListingError("the tabs of the page have no address")
+            # YouTube answers with another tab for a tab that a channel lacks
+            if tab is None or ("content" not in tab and not tab.get("selected")):
                 return [], None
+            content = tab.get("content", {})
+            if "richGridRenderer" not in content:
+                if (_MESSAGES & _kinds(content.get("sectionListRenderer", {}).get("contents", []))
+                        or _holds_nothing(content)):
+                    _check_alerts(data)
+                    return [], None
+                raise ListingError(f"the {tab_suffix} tab holds no known list")
+            items = content["richGridRenderer"].get("contents", [])
+            if not items:
+                _check_alerts(data)
+            try:
+                self._visitor_data = (
+                    data["responseContext"]
+                    ["webResponseContextExtensionData"]
+                    ["ytConfigData"]["visitorData"]
+                )
+            except (KeyError, TypeError):
+                pass
+        else:
+            items = _continuation_items(data)
 
         if not items:
             return [], None
@@ -684,10 +777,14 @@ class Channel:
         seen = set()
         for item in items:
             vid_id = self._video_id_from_item(item)
+            if not vid_id:
+                logger.debug("skipped a %s item: %s", tab_suffix, list(item))
             if not vid_id or vid_id in seen:
                 continue
             seen.add(vid_id)
             videos.append(self._video_from_item(item, vid_id, channel_tags))
+        if items and not videos and not any(_KNOWN_ITEMS & item.keys() for item in items):
+            raise ListingError(f"a page of the {tab_suffix} tab holds no known item")
         return videos, continuation
 
     def _video_from_item(self, item: dict, vid_id: str,
@@ -713,10 +810,18 @@ class Channel:
         data = self._get_data(page_url)
         tags = self.keywords
         videos, continuation = self._extract_items(data, tab_suffix, channel_tags=tags)
+        read = bool(videos)
         yield from videos
         while continuation:
             raw = self._continuation_post(continuation)
-            videos, continuation = self._extract_items(raw, tab_suffix, channel_tags=tags)
+            try:
+                videos, continuation = self._extract_items(raw, tab_suffix, channel_tags=tags)
+            except ListingError as exc:
+                if not read:
+                    raise
+                logger.warning("the %s tab of %s ends early: %s", tab_suffix, self.channel_url, exc)
+                return
+            read = read or bool(videos)
             yield from videos
 
     # ------------------------------------------------------------------
@@ -878,11 +983,11 @@ class Channel:
     @staticmethod
     def _extract_playlist_ids(data: dict) -> Tuple[List[str], Optional[str]]:
         """Return (playlist_ids, continuation_token) from a channel /playlists response."""
+        tabs = _browse_tabs(data)
         playlists = []
         try:
-            tabs = data["contents"]["twoColumnBrowseResultsRenderer"]["tabs"]
             for tab in tabs:
-                content = tab.get("tabRenderer", {}).get("content", {})
+                content = tab.get("content", {})
                 if "sectionListRenderer" not in content:
                     continue
                 for c in content["sectionListRenderer"]["contents"][0][
@@ -909,6 +1014,15 @@ class Channel:
                 ids.append(p["gridPlaylistRenderer"]["playlistId"])
             elif "lockupViewModel" in p:
                 ids.append(p["lockupViewModel"]["contentId"])
+            else:
+                logger.debug("skipped a playlists item: %s", list(p))
+        tab = next((t for t in tabs if _tab_name(t) == "playlists" and "content" in t), None)
+        if not ids and tab is not None:
+            kinds = _kinds(tab["content"].get("sectionListRenderer", {}).get("contents", []))
+            if not (_MESSAGES & kinds or _holds_nothing(tab["content"])) and (
+                    playlists or not {"gridRenderer", "shelfRenderer"} & kinds):
+                raise ListingError("the playlists tab holds no known list")
+            _check_alerts(data)
         return ids, continuation
 
     def _playlist_generator(self) -> Iterable[Playlist]:
@@ -983,24 +1097,31 @@ class Channel:
 
     def _podcast_generator(self) -> Iterable["PodcastPreview"]:
         data = self._get_data(self.podcasts_url)
-        tabs = data.get("contents", {}).get("twoColumnBrowseResultsRenderer", {}).get("tabs", [])
-        for tab in tabs:
-            tr = tab.get("tabRenderer", {})
-            url_path = (tr.get("endpoint", {})
-                          .get("commandMetadata", {})
-                          .get("webCommandMetadata", {})
-                          .get("url", ""))
-            if not url_path.endswith("/podcasts"):
+        for tab in _browse_tabs(data):
+            if _tab_name(tab) != "podcasts" or "content" not in tab:
                 continue
-            content = tr.get("content", {})
-            items = content.get("richGridRenderer", {}).get("contents", [])
+            content = tab["content"]
+            if "richGridRenderer" not in content:
+                if (_MESSAGES & _kinds(content.get("sectionListRenderer", {}).get("contents", []))
+                        or _holds_nothing(content)):
+                    _check_alerts(data)
+                    continue
+                raise ListingError("the podcasts tab holds no known list")
+            items = content["richGridRenderer"].get("contents", [])
+            if not items:
+                _check_alerts(data)
+            known = not items
             for item in items:
                 lvm = item.get("richItemRenderer", {}).get("content", {}).get("lockupViewModel", {})
-                if lvm:
-                    pod = self._parse_podcast_item(lvm)
-                    if pod:
-                        pod._session = self._session
-                        yield pod
+                pod = self._parse_podcast_item(lvm) if lvm else None
+                known = known or bool(pod) or bool(_KNOWN_ITEMS & item.keys())
+                if pod:
+                    pod._session = self._session
+                    yield pod
+                else:
+                    logger.debug("skipped a podcasts item: %s", list(item))
+            if not known:
+                raise ListingError("the podcasts tab holds no known item")
 
     @property
     def podcasts(self) -> Iterable["PodcastPreview"]:
