@@ -100,17 +100,24 @@ def _parse_object(html: str, start: int) -> Any:
             raise _HTMLParseError("Could not parse object") from exc
 
 
-def _page(html: str, url: str, reply) -> str:
+def page_info(reply, url: str) -> tuple:
+    """The HTTP status and the final address of a reply to ``url``. A session
+    of the caller's own may give a reply that lacks them."""
+    return getattr(reply, "status_code", None), getattr(reply, "url", url)
+
+
+def _page(html: str, url: str, info) -> str:
     """The address, HTTP status and title of a page, for an error message."""
     title = re.search(r"<title[^>]*>(.*?)</title>", html, re.DOTALL | re.IGNORECASE)
-    status = f"status {reply.status_code}, " if reply is not None else ""
-    return (f"{reply.url if reply is not None else url} "
+    code, address = info or (None, url)
+    status = f"status {code}, " if code is not None else ""
+    return (f"{address} "
             f"({status}title {title.group(1).strip()[:100] if title else None!r})")
 
 
-def initial_data(html: str, url: str = "", reply=None) -> dict:
-    """Extract ``ytInitialData`` from the YouTube page at ``url``; ``reply``
-    is the HTTP response that gave it."""
+def initial_data(html: str, url: str = "", info=None) -> dict:
+    """Extract ``ytInitialData`` from the YouTube page at ``url``; ``info``
+    is its :func:`page_info`."""
     for pattern in (r"window\[['\"]ytInitialData['\"]\]\s*=\s*", r"ytInitialData\s*=\s*"):
         m = re.search(pattern, html)
         if m:
@@ -118,10 +125,10 @@ def initial_data(html: str, url: str = "", reply=None) -> dict:
                 return _parse_object(html, m.end())
             except _HTMLParseError:
                 continue
-    raise _HTMLParseError(f"ytInitialData not found in page HTML {_page(html, url, reply)}")
+    raise _HTMLParseError(f"ytInitialData not found in page HTML {_page(html, url, info)}")
 
 
-def get_ytcfg(html: str, url: str = "", reply=None) -> dict:
+def get_ytcfg(html: str, url: str = "", info=None) -> dict:
     """Extract the ``ytcfg`` object from a YouTube page."""
     result = {}
     for pattern in (r"ytcfg\s=\s", r"ytcfg\.set\("):
@@ -132,7 +139,7 @@ def get_ytcfg(html: str, url: str = "", reply=None) -> dict:
                 continue
     if result:
         return result
-    raise _HTMLParseError(f"ytcfg not found in page HTML {_page(html, url, reply)}")
+    raise _HTMLParseError(f"ytcfg not found in page HTML {_page(html, url, info)}")
 
 
 # ---------------------------------------------------------------------------
@@ -302,7 +309,7 @@ def duration_from_item(item: dict) -> Optional[int]:
     return None
 
 
-def player_response(html: str) -> dict:
+def player_response(html: str, url: str = "", info=None) -> dict:
     """Extract ``ytInitialPlayerResponse`` from a YouTube watch page."""
     for m in re.finditer(r"ytInitialPlayerResponse\s*=\s*", html):
         try:
@@ -311,4 +318,4 @@ def player_response(html: str) -> dict:
             continue
         if isinstance(obj, dict):
             return obj
-    raise _HTMLParseError("ytInitialPlayerResponse not found in page HTML")
+    raise _HTMLParseError(f"ytInitialPlayerResponse not found in page HTML {_page(html, url, info)}")
