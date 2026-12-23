@@ -70,7 +70,7 @@ def test_the_videos_and_the_mix_of_a_card_are_read(load_fixture):
     assert (video.author, video.channel_id) == ("Taylor Swift", "UCqECaJ8Gagnn7YCbPEzWH6g")
     assert video.channel_url == "https://www.youtube.com/channel/UCqECaJ8Gagnn7YCbPEzWH6g"
     assert (video.length, video.short_view_count, video.published_time) == (239, "618M views", "1 year ago")
-    assert ids(found[-2:]) == ["mw3kSNIxjqo", "TZxdjqty4G0"] and len(found) == 13
+    assert ids(found[-2:]) == ["mw3kSNIxjqo", "TZxdjqty4G0"] and len(found) == 12  # one video is in two shelves
 
 
 @pytest.mark.parametrize("search_type, kinds", [
