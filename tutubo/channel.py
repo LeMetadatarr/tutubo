@@ -12,7 +12,7 @@ import re
 from typing import Iterable, List, Optional, Tuple
 from urllib.parse import quote_plus
 
-from tutubo._utils import (channel_name, initial_data, get_ytcfg, page_info, DeferredGeneratorList,
+from tutubo._utils import (limit_of, channel_name, initial_data, get_ytcfg, page_info, DeferredGeneratorList,
                           duration_from_item, title_from_item, ListingError)
 from tutubo import backoff
 from tutubo.errors import HTTP_ERRORS, CALLER_ERRORS, REQUEST_ERRORS, Unavailable, also, carried, json_of, refused, status_of
@@ -459,7 +459,7 @@ class PodcastPreview:
 
     def get(self) -> "Playlist":
         """Return a full ``Playlist`` for this podcast's episode list."""
-        return Playlist(self.playlist_url, session=self._session, timeout=self._timeout)
+        return Playlist(self.playlist_url, session=self._session, **limit_of(self._timeout))
 
     @property
     def as_dict(self) -> dict:
@@ -1031,7 +1031,7 @@ class Channel:
         ids, _ = self._extract_playlist_ids(data)
         for pid in ids:
             yield Playlist(f"https://www.youtube.com/playlist?list={pid}",
-                           session=self._session, timeout=self._timeout)
+                           session=self._session, **limit_of(self._timeout))
 
     @property
     def playlist_urls(self) -> List[str]:

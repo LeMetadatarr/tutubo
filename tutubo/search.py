@@ -12,7 +12,7 @@ from typing import Callable, Iterator, Optional
 
 from tutubo import backoff
 from tutubo._innertube import search as _innertube_search
-from tutubo._utils import ListingError
+from tutubo._utils import ListingError, limit_of
 from tutubo.transport import make_session, resolve_family
 from tutubo.channel import Channel, Video, Playlist
 from tutubo.models import (
@@ -633,7 +633,7 @@ def search_yt(query: str, as_dict: bool = True, parse: bool = False, max_res: in
     With ``as_dict=True`` items come out as plain dicts (``.as_dict``).
     With ``parse=True`` previews are upgraded to full objects (extra HTTP per item).
     """
-    s = YoutubeSearch(query, preview=not parse, session=session, family=family, timeout=timeout)
+    s = YoutubeSearch(query, preview=not parse, session=session, family=family, **limit_of(timeout))
     for v in s.iterate_youtube(max_res=max_res):
         if as_dict:
             yield v.as_dict
