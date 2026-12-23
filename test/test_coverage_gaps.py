@@ -1178,7 +1178,8 @@ class TestSearchYtConvenience:
         import tutubo.search as _search
         from tutubo.search import YoutubeSearch
         monkeypatch.setattr(_search, "_innertube_search", lambda q, c=None: {})
-        assert list(YoutubeSearch("q").iterate_youtube()) == []
+        with pytest.raises(ListingError):  # not a search reply
+            list(YoutubeSearch("q").iterate_youtube())
 
     def test_iterate_by_content_type_max_res(self, patch_innertube):
         from tutubo import YoutubeSearch
