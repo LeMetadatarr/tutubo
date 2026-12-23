@@ -7,7 +7,7 @@ tutubo uses a **fixture-based** test strategy. The test suite never touches the 
 ## Running the full suite
 
 ```bash
-pip install -e ".[test]"
+uv pip install --prerelease=allow -e ".[test]"
 pytest
 ```
 

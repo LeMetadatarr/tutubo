@@ -31,7 +31,7 @@ session = default_session()
 Install:
 
 ```bash
-pip install tutubo[stealth]
+uv pip install --prerelease=allow tutubo[stealth]
 ```
 
 Enable through an environment variable (applies to all `Channel` and `Playlist` instances):
