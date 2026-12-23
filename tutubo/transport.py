@@ -5,8 +5,8 @@ Provides a single :func:`default_session` factory. When
 ``curl_cffi.requests.Session`` impersonating Chrome. Otherwise it returns an
 ``unblock_requests.CloudflareSession`` when that package is importable, and a
 plain ``requests.Session`` as a final fallback. All variants are drop-in
-``requests.Session`` instances (install extras via ``pip install
-tutubo[stealth]``).
+``requests.Session`` instances (install extras via
+``uv pip install --prerelease=allow 'tutubo[stealth]'``).
 
 The curl_cffi transport mimics real-browser TLS/HTTP fingerprints and
 ``CloudflareSession`` adds anti-bot routing with a Wayback fallback, both of
@@ -163,7 +163,7 @@ def make_session(family: Union[str, int, None] = None) -> Any:
         except ImportError:
             logger.warning(
                 "TUTUBO_TRANSPORT=curl_cffi but curl_cffi is not installed; "
-                "falling back to requests. Install with `pip install tutubo[stealth]`."
+                "falling back to requests. Install with `uv pip install --prerelease=allow 'tutubo[stealth]'`."
             )
     try:
         from unblock_requests import CloudflareSession

@@ -29,7 +29,7 @@ if os.environ.get("TUTUBO_TRANSPORT", "").lower() == "curl_cffi":
     print(f"Channel via stealth session: {c2.channel_name}")
 else:
     print("TUTUBO_TRANSPORT not set to curl_cffi — skipping stealth demo.")
-    print("To enable: pip install tutubo[stealth] && export TUTUBO_TRANSPORT=curl_cffi")
+    print("To enable: uv pip install --prerelease=allow 'tutubo[stealth]' && export TUTUBO_TRANSPORT=curl_cffi")
 
 # 3. Direct injection (no env var needed)
 try:
@@ -38,7 +38,7 @@ try:
     c3 = Channel("https://www.youtube.com/@Metallica", session=cffi_session)
     print(f"Channel via injected curl_cffi: {c3.channel_name}")
 except ImportError:
-    print("curl_cffi not installed. Install with: pip install tutubo[stealth]")
+    print("curl_cffi not installed. Install with: uv pip install --prerelease=allow 'tutubo[stealth]'")
 
 # Accept-Language affects display language of some metadata fields
 c_pt = Channel(
