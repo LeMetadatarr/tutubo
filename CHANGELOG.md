@@ -1,5 +1,13 @@
 # Changelog
 
+## [5.0.3a1](https://github.com/LeMetadatarr/tutubo/tree/5.0.3a1) (2026-12-23)
+
+[Full Changelog](https://github.com/LeMetadatarr/tutubo/compare/5.0.2a1...5.0.3a1)
+
+**Merged pull requests:**
+
+- fix: raise on a YouTube page of another layout, read the shorts items [\#88](https://github.com/LeMetadatarr/tutubo/pull/88) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [5.0.2a1](https://github.com/LeMetadatarr/tutubo/tree/5.0.2a1) (2026-12-23)
 
 [Full Changelog](https://github.com/LeMetadatarr/tutubo/compare/5.0.1a1...5.0.2a1)
@@ -207,103 +215,6 @@
 **Merged pull requests:**
 
 - feat: surface canonical YouTube IDs \(channelId, browseId\) in search results [\#31](https://github.com/LeMetadatarr/tutubo/pull/31) ([JarbasAl](https://github.com/JarbasAl))
-
-## [4.0.0](https://github.com/LeMetadatarr/tutubo/tree/4.0.0) (2026-04-29)
-
-[Full Changelog](https://github.com/LeMetadatarr/tutubo/compare/4.0.0a1...4.0.0)
-
-## [4.0.0a1](https://github.com/LeMetadatarr/tutubo/tree/4.0.0a1) (2026-04-29)
-
-[Full Changelog](https://github.com/LeMetadatarr/tutubo/compare/2.0.4a1...4.0.0a1)
-
-**Breaking changes:**
-
-- feat!: 27-type content classification, locale system, channel module [\#29](https://github.com/LeMetadatarr/tutubo/pull/29) ([JarbasAl](https://github.com/JarbasAl))
-
-**Merged pull requests:**
-
-- modernize: pyproject.toml, bug fixes, docs, CI [\#20](https://github.com/LeMetadatarr/tutubo/pull/20) ([JarbasAl](https://github.com/JarbasAl))
-
-## [2.0.4a1](https://github.com/LeMetadatarr/tutubo/tree/2.0.4a1) (2026-04-28)
-
-[Full Changelog](https://github.com/LeMetadatarr/tutubo/compare/2.0.3a3...2.0.4a1)
-
-## [2.0.3a3](https://github.com/LeMetadatarr/tutubo/tree/2.0.3a3) (2026-04-27)
-
-[Full Changelog](https://github.com/LeMetadatarr/tutubo/compare/2.0.3a2...2.0.3a3)
-
-## [2.0.3a2](https://github.com/LeMetadatarr/tutubo/tree/2.0.3a2) (2026-04-27)
-
-[Full Changelog](https://github.com/LeMetadatarr/tutubo/compare/2.0.3a1...2.0.3a2)
-
-## [2.0.3a1](https://github.com/LeMetadatarr/tutubo/tree/2.0.3a1) (2026-04-27)
-
-[Full Changelog](https://github.com/LeMetadatarr/tutubo/compare/V2.0.2...2.0.3a1)
-
-## [V2.0.2](https://github.com/LeMetadatarr/tutubo/tree/V2.0.2) (2024-09-06)
-
-[Full Changelog](https://github.com/LeMetadatarr/tutubo/compare/V2.0.2a1...V2.0.2)
-
-## [V2.0.2a1](https://github.com/LeMetadatarr/tutubo/tree/V2.0.2a1) (2024-09-06)
-
-[Full Changelog](https://github.com/LeMetadatarr/tutubo/compare/V2.0.1...V2.0.2a1)
-
-**Merged pull requests:**
-
-- fix:packaging [\#19](https://github.com/LeMetadatarr/tutubo/pull/19) ([JarbasAl](https://github.com/JarbasAl))
-
-## [V2.0.1](https://github.com/LeMetadatarr/tutubo/tree/V2.0.1) (2024-09-06)
-
-[Full Changelog](https://github.com/LeMetadatarr/tutubo/compare/V2.0.1a1...V2.0.1)
-
-## [V2.0.1a1](https://github.com/LeMetadatarr/tutubo/tree/V2.0.1a1) (2024-09-06)
-
-[Full Changelog](https://github.com/LeMetadatarr/tutubo/compare/V2.0.0...V2.0.1a1)
-
-**Fixed bugs:**
-
-- fix/videos [\#3](https://github.com/LeMetadatarr/tutubo/pull/3) ([JarbasAl](https://github.com/JarbasAl))
-- fix/channel\_playlist\_parsing [\#2](https://github.com/LeMetadatarr/tutubo/pull/2) ([JarbasAl](https://github.com/JarbasAl))
-
-**Merged pull requests:**
-
-- fix:one more test [\#18](https://github.com/LeMetadatarr/tutubo/pull/18) ([JarbasAl](https://github.com/JarbasAl))
-
-## [V2.0.0](https://github.com/LeMetadatarr/tutubo/tree/V2.0.0) (2024-09-06)
-
-[Full Changelog](https://github.com/LeMetadatarr/tutubo/compare/V2.0.0a1...V2.0.0)
-
-## [V2.0.0a1](https://github.com/LeMetadatarr/tutubo/tree/V2.0.0a1) (2024-09-06)
-
-[Full Changelog](https://github.com/LeMetadatarr/tutubo/compare/V1.0.1...V2.0.0a1)
-
-## [V1.0.1](https://github.com/LeMetadatarr/tutubo/tree/V1.0.1) (2024-09-06)
-
-[Full Changelog](https://github.com/LeMetadatarr/tutubo/compare/V1.0.0...V1.0.1)
-
-## [V1.0.0](https://github.com/LeMetadatarr/tutubo/tree/V1.0.0) (2024-09-06)
-
-[Full Changelog](https://github.com/LeMetadatarr/tutubo/compare/V0.0.2a5...V1.0.0)
-
-## [V0.0.2a5](https://github.com/LeMetadatarr/tutubo/tree/V0.0.2a5) (2024-09-06)
-
-[Full Changelog](https://github.com/LeMetadatarr/tutubo/compare/V0.0.2a4...V0.0.2a5)
-
-## [V0.0.2a4](https://github.com/LeMetadatarr/tutubo/tree/V0.0.2a4) (2024-09-06)
-
-[Full Changelog](https://github.com/LeMetadatarr/tutubo/compare/V0.0.2a3...V0.0.2a4)
-
-## [V0.0.2a3](https://github.com/LeMetadatarr/tutubo/tree/V0.0.2a3) (2024-09-06)
-
-[Full Changelog](https://github.com/LeMetadatarr/tutubo/compare/V0.0.2...V0.0.2a3)
-
-## [V0.0.2](https://github.com/LeMetadatarr/tutubo/tree/V0.0.2) (2024-06-22)
-
-[Full Changelog](https://github.com/LeMetadatarr/tutubo/compare/V0.0.2a1...V0.0.2)
-
-## [V0.0.2a1](https://github.com/LeMetadatarr/tutubo/tree/V0.0.2a1) (2024-05-24)
-
-[Full Changelog](https://github.com/LeMetadatarr/tutubo/compare/cc472cda4ac3f28838dbb3f4d7197569dc8ddf2a...V0.0.2a1)
 
 
 
