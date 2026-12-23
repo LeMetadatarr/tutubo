@@ -15,6 +15,7 @@ from urllib.parse import quote_plus
 from tutubo._utils import (channel_name, initial_data, get_ytcfg, page_info, DeferredGeneratorList,
                           duration_from_item, title_from_item, ListingError)
 from tutubo import backoff
+from tutubo.errors import HTTP_ERRORS, CALLER_ERRORS, REQUEST_ERRORS, Unavailable, also, carried, json_of, refused, status_of
 from tutubo.transport import default_session, make_session
 
 logger = logging.getLogger(__name__)
@@ -102,6 +103,28 @@ def _continuation_items(data: dict) -> list:
 
 
 _BROWSE_URL = "https://www.youtube.com/youtubei/v1/browse"
+
+
+def _request(what: str, send, *, item: bool = False):
+    """The reply of the listing request that ``send`` makes."""
+    backoff.check("listing")
+    try:
+        resp = send()
+    except CALLER_ERRORS:
+        raise
+    except REQUEST_ERRORS + (RuntimeError,) as exc:  # RuntimeError: a challenge that the transport cannot pass
+        status = status_of(exc)
+        if status:  # a raise_for_status hook of the session
+            reply = exc.response
+            raise refused(what, status, getattr(reply, "headers", None), getattr(reply, "text", ""),
+                          type(exc), item=item, response=reply, original=exc) from exc
+        raise carried(Unavailable, exc, f"{what}: {exc}") from exc
+    try:
+        backoff.after("listing", resp)
+    except HTTP_ERRORS as exc:
+        raise refused(what, getattr(resp, "status_code", None), getattr(resp, "headers", None),
+                      getattr(resp, "text", ""), type(exc), item=item, response=resp, original=exc) from exc
+    return resp
 #: what a page of channel search results can hold; a message says "no match"
 _SEARCH_ENTRIES = frozenset(("videoRenderer", "reelItemRenderer", "shortsLockupViewModel", "lockupViewModel",
                              "playlistRenderer", "messageRenderer"))
@@ -268,14 +291,12 @@ class Playlist:
     def html(self) -> str:
         """Cached HTML of the playlist page (fetched on first access)."""
         if not self._html:
-            backoff.check("listing")
-            resp = self._session.get(
+            resp = _request(f"playlist page {self.playlist_url}", lambda: self._session.get(
                 self.playlist_url,
                 headers={**_YT_HEADERS, "Accept-Language": "en-US,en;q=0.9"},
                 cookies=_YT_COOKIES,
                 timeout=30,
-            )
-            backoff.after("listing", resp)
+            ), item=True)
             self._page_info, self._html = page_info(resp, self.playlist_url), resp.text
         return self._html
 
@@ -342,7 +363,7 @@ class Playlist:
     def _extract_entries(raw: str) -> Tuple[List[Tuple[str, Optional[int], Optional[str]]], Optional[str]]:
         """Parse a playlist response and return ((video_id, duration_seconds, title)
         entries, continuation_token)."""
-        data = json.loads(raw) if isinstance(raw, str) else raw
+        data = json_of("playlist continuation", raw) if isinstance(raw, str) else raw
         continuation = None
         items = None
         try:
@@ -398,13 +419,10 @@ class Playlist:
     def _continuation_post(self, token: str) -> str:
         """POST a continuation token to the browse endpoint and return raw JSON text."""
         url = f"{_BROWSE_URL}?key={self.yt_api_key}"
-        backoff.check("listing")
-        resp = self._session.post(url, json={
+        return _request("playlist continuation", lambda: self._session.post(url, json={
             "continuation": token,
             "context": _BROWSE_CONTEXT,
-        }, timeout=30)
-        backoff.after("listing", resp)
-        return resp.text
+        }, timeout=30)).text
 
     def _entry_generator(self) -> Iterable[Tuple[str, Optional[int], Optional[str]]]:
         entries, continuation = self._extract_entries(json.dumps(self.data))
@@ -500,14 +518,12 @@ class Channel:
     def _get_html(self, url: str) -> str:
         """Fetch ``url`` (memoised per-instance) with consent cookies set."""
         if url not in self._html_cache:
-            backoff.check("listing")
-            resp = self._session.get(
+            resp = _request(f"channel page {url}", lambda: self._session.get(
                 url,
                 headers={**_YT_HEADERS, "Accept-Language": self.language},
                 cookies=_YT_COOKIES,
                 timeout=30,
-            )
-            backoff.after("listing", resp)
+            ), item=True)
             self._page_infos[url], self._html_cache[url] = page_info(resp, url), resp.text
         return self._html_cache[url]
 
@@ -628,13 +644,11 @@ class Channel:
     def _continuation_post(self, token: str) -> str:
         """POST a browse continuation; ``visitorData`` is required for newer feeds."""
         url = f"{_BROWSE_URL}?key={self.yt_api_key}"
-        backoff.check("listing")
-        resp = self._session.post(url, json={
+        resp = _request("channel continuation", lambda: self._session.post(url, json={
             "continuation": token,
             "context": _browse_context(self.language),
             **({"visitorData": self._visitor_data} if self._visitor_data else {}),
-        }, timeout=30)
-        backoff.after("listing", resp)
+        }, timeout=30))
         return resp.text
 
     # ------------------------------------------------------------------
@@ -735,7 +749,7 @@ class Channel:
 
     def _extract_items(self, raw_json: str, tab_suffix: str,
                        channel_tags: Optional[List[str]] = None) -> Tuple[List[Video], Optional[str]]:
-        data = json.loads(raw_json) if isinstance(raw_json, str) else raw_json
+        data = json_of("channel continuation", raw_json) if isinstance(raw_json, str) else raw_json
 
         if isinstance(data, dict) and "contents" in data:  # the first page
             tabs = _browse_tabs(data)
@@ -878,10 +892,17 @@ class Channel:
                     return
                 if not self._ytcfg:
                     self._ytcfg = get_ytcfg(self._get_html(url), url, self._page_infos.get(url))
-                page = json.loads(self._continuation_post(continuation))
+                page = json_of("channel search", self._continuation_post(continuation))
                 videos, continuation = self._search_items(
                     page["onResponseReceivedActions"][0]["appendContinuationItemsAction"]["continuationItems"],
                     tags)
+        except CALLER_ERRORS:
+            raise
+        except Unavailable as exc:
+            if not isinstance(exc, ValueError):
+                raise
+            # a block page in place of JSON, which raised ListingError before
+            raise also(Unavailable, ListingError)(f"Cannot read a search page of {url}: {exc}") from exc
         except (AttributeError, IndexError, KeyError, TypeError, ValueError) as exc:
             raise ListingError(f"Cannot read a search page of {url}: {exc!r}") from exc
 
