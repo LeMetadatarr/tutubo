@@ -55,7 +55,7 @@ def _other_layouts(entry: dict) -> Iterator:
                     yield lockup_preview(item["lockupViewModel"])
 
 
-def _full_video_ids(entries: list, extra_layouts: bool) -> set:
+def _full_video_ids(entries: list, extra_layouts: bool = False) -> set:
     """Ids of the videos of a page that come with all their fields."""
     found = [entry["videoRenderer"] for entry in entries if "videoRenderer" in entry]
     for entry in entries:
@@ -285,7 +285,8 @@ class YoutubeSearch:
     def _parse_pages(self, continuation: Optional[str] = None,
                      search_type: SearchType = SearchType.ALL,
                      given: Optional[set] = None) -> Iterator:
-        """``given`` holds the ids of the Shorts that an earlier page or this one gave."""
+        """``given`` holds the ids of the videos of other layouts that an earlier
+        page or this one gave."""
         given = set() if given is None else given
         raw_results = self.fetch_query(continuation)
 
@@ -326,12 +327,13 @@ class YoutubeSearch:
         if item_renderer:
             raw_video_list = item_renderer.get('contents', [])
             full = _full_video_ids(raw_video_list, self.extra_layouts) if self.shorts else set()
+            plain = _full_video_ids(raw_video_list) if self.extra_layouts else set()
             for video_details in raw_video_list:
                 is_shorts = "gridShelfViewModel" in video_details
                 wanted = self.shorts if is_shorts else self.extra_layouts
                 for preview in _other_layouts(video_details) if wanted else ():
-                    if is_shorts and preview is not None:
-                        if preview.video_id in full or preview.video_id in given:
+                    if isinstance(preview, VideoPreview):
+                        if preview.video_id in (full if is_shorts else plain) or preview.video_id in given:
                             continue
                         given.add(preview.video_id)
                     if preview is None:
@@ -343,6 +345,8 @@ class YoutubeSearch:
                     continue
 
                 elif _OTHER_LAYOUT_KEYS & video_details.keys():
+                    if not wanted:
+                        logger.debug("skipped a result of another layout: %s", list(video_details))
                     continue
 
                 elif 'shelfRenderer' in video_details and \
