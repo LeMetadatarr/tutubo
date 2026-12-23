@@ -96,8 +96,9 @@ def _browse_tabs(data: dict) -> List[dict]:
 
 def _continuation_items(data: dict) -> list:
     try:
-        return data["onResponseReceivedActions"][0]["appendContinuationItemsAction"]["continuationItems"]
-    except (KeyError, IndexError, TypeError) as exc:
+        action = data["onResponseReceivedActions"][0]["appendContinuationItemsAction"]
+        return action.get("continuationItems", [])
+    except (AttributeError, KeyError, IndexError, TypeError) as exc:
         raise ListingError("a continuation reply holds no items") from exc
 
 
@@ -261,6 +262,8 @@ class Video:
 
 class Playlist:
     """A YouTube playlist — fetches video URLs from the playlist page."""
+
+    _timeout: float = 30  # an object built without the constructor
 
     def __init__(self, url: str, session: Optional[object] = None,
                  family: Optional[str] = None,
@@ -497,6 +500,8 @@ class PodcastPreview:
 
 class Channel:
     """YouTube Channel — fetches metadata, videos, shorts, live streams, and playlists."""
+
+    _timeout: float = 30  # an object built without the constructor
 
     def __init__(self, url: str, language: str = "en-US,en;q=0.9",
                  session: Optional[object] = None,

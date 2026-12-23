@@ -10,7 +10,7 @@
 
 A search reads videos, Shorts, movies, playlists, podcasts, mixes, channels and shelves, in the order of the page. A Short has no uploader, no duration, no age and no exact view count: `author` and `published_time` are `""` and `length` is 0. A Short is never a movie. A movie has no view count.
 
-A search raises `ListingError` for a reply in which the parser knows nothing. A result that it does not read is skipped, and the debug log names it. A search without a match gives nothing. A later page that cannot be parsed, after results came, ends the search with a warning.
+A search raises `ListingError` for a reply in which the parser knows nothing. A result that it does not read is skipped, and the debug log names it. A search without a match gives nothing. A later page of another layout, after results came, ends the search with a warning.
 
 ## Constructing a search
 

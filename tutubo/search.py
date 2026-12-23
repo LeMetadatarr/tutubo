@@ -95,6 +95,8 @@ class YoutubeSearch:
     # (extra keyword arguments, e.g. ``family=``, go to the constructor)
     # ------------------------------------------------------------------
 
+    _timeout: float = 30  # an object built without the constructor
+
     @classmethod
     def for_movies(cls, query: str, **kwargs) -> "YoutubeSearch":
         return cls(f"{query} full movie", **kwargs)
@@ -273,7 +275,7 @@ class YoutubeSearch:
                 )
             else:
                 sections = raw_results['onResponseReceivedCommands'][0][
-                    'appendContinuationItemsAction']['continuationItems']
+                    'appendContinuationItemsAction'].get('continuationItems', [])
             entries = [entry for s in sections for entry in s.get('itemSectionRenderer', {}).get('contents', [])]
             if entries:
                 known = any(_KNOWN_RESULTS & entry.keys() for entry in entries)
