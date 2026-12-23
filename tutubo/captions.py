@@ -21,7 +21,7 @@ from typing import List, Optional, Tuple
 from urllib.parse import parse_qs, urlparse
 
 from tutubo import backoff
-from tutubo._utils import _HTMLParseError, player_response, video_id as _video_id
+from tutubo._utils import _HTMLParseError, page_info, player_response, video_id as _video_id
 from tutubo.transport import default_session, make_session
 
 
@@ -159,9 +159,10 @@ def watch_player(video: str, session: Optional[object] = None,
     vid = _video_id(video) if "/" in video or "=" in video else video
     backoff.check("details")
     started = time.time()
+    watch_url = f"https://www.youtube.com/watch?v={vid}"
     try:
         resp = session.get(
-            f"https://www.youtube.com/watch?v={vid}",
+            watch_url,
             headers={**_YT_HEADERS, "Accept-Language": language},
             cookies=_YT_COOKIES,
             timeout=30,
@@ -174,7 +175,7 @@ def watch_player(video: str, session: Optional[object] = None,
         _bot_check(f"HTTP {status} {getattr(resp, 'text', '')}")
     try:
         resp.raise_for_status()
-        player = player_response(resp.text)
+        player = player_response(resp.text, watch_url, page_info(resp, watch_url))
     except Exception as exc:
         raise CaptionError(f"could not read the watch page of {vid}: {exc}") from exc
     playability = player.get("playabilityStatus") if isinstance(player, dict) else None
