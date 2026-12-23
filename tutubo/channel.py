@@ -97,7 +97,7 @@ def _browse_tabs(data: dict) -> List[dict]:
 def _continuation_items(data: dict) -> list:
     try:
         action = data["onResponseReceivedActions"][0]["appendContinuationItemsAction"]
-        return action.get("continuationItems", [])
+        return action.get("continuationItems") or []
     except (AttributeError, KeyError, IndexError, TypeError) as exc:
         raise ListingError("a continuation reply holds no items") from exc
 
@@ -1040,10 +1040,10 @@ class Channel:
 
         ids = []
         for p in playlists:
-            if "gridPlaylistRenderer" in p:
-                ids.append(p["gridPlaylistRenderer"]["playlistId"])
-            elif "lockupViewModel" in p:
-                ids.append(p["lockupViewModel"]["contentId"])
+            playlist_id = (p.get("gridPlaylistRenderer", {}).get("playlistId")
+                           or p.get("lockupViewModel", {}).get("contentId"))
+            if playlist_id:
+                ids.append(playlist_id)
             else:
                 logger.debug("skipped a playlists item: %s", list(p))
         tab = next((t for t in tabs if _tab_name(t) == "playlists" and "content" in t), None)

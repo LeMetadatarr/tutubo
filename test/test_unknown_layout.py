@@ -239,3 +239,10 @@ def test_a_later_page_without_the_item_key_is_empty(caplog):
     later = {"onResponseReceivedCommands": NO_ITEMS["onResponseReceivedActions"]}
     assert search(results(found("c"), more=True), later) == ["c"]
     assert warnings(caplog) == []
+
+
+def test_a_later_page_with_null_items_is_empty():
+    reply = {"onResponseReceivedActions": [{"appendContinuationItemsAction": {"continuationItems": None}}]}
+    assert ids(channel(tabs("videos", grid(video("a"), MORE)), reply).videos) == ["a"]
+    assert ids(playlist(playlist_page({"playlistVideoListRenderer": {"contents": [
+        {"playlistVideoRenderer": {"videoId": "b"}}, MORE]}}), reply).videos) == ["b"]
