@@ -21,11 +21,12 @@ from typing import List, Optional, Tuple
 from urllib.parse import parse_qs, urlparse
 
 from tutubo import backoff
+from tutubo.errors import HTTP_ERRORS, REQUEST_ERRORS, TutuboError, Unavailable, UnreadableReply, also, refused
 from tutubo._utils import _HTMLParseError, page_info, player_response, video_id as _video_id
 from tutubo.transport import default_session, make_session
 
 
-class CaptionError(RuntimeError):
+class CaptionError(TutuboError, RuntimeError):
     """The tracks of a video could not be read: the request failed, the page
     holds no usable player response, the response is for another video, or the
     video is not playable. Not raised when a playable video has no captions."""
@@ -167,6 +168,8 @@ def watch_player(video: str, session: Optional[object] = None,
             cookies=_YT_COOKIES,
             timeout=30,
         )
+    except REQUEST_ERRORS + (ConnectionError, TimeoutError) as exc:
+        raise also(Unavailable, CaptionError)(f"could not read the watch page of {vid}: {exc}") from exc
     except Exception as exc:
         raise CaptionError(f"could not read the watch page of {vid}: {exc}") from exc
     status = getattr(resp, "status_code", 200)
@@ -176,6 +179,12 @@ def watch_player(video: str, session: Optional[object] = None,
     try:
         resp.raise_for_status()
         player = player_response(resp.text, watch_url, page_info(resp, watch_url))
+    except HTTP_ERRORS as exc:
+        raise refused(f"could not read the watch page of {vid}", status, getattr(resp, "headers", None),
+                      getattr(resp, "text", ""), CaptionError, item=True, response=resp) from exc
+    except TutuboError as exc:
+        kind = Unavailable if isinstance(exc, Unavailable) else UnreadableReply
+        raise also(kind, CaptionError)(f"could not read the watch page of {vid}: {exc}") from exc
     except Exception as exc:
         raise CaptionError(f"could not read the watch page of {vid}: {exc}") from exc
     playability = player.get("playabilityStatus") if isinstance(player, dict) else None

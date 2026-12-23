@@ -2,6 +2,19 @@
 
 A YouTube and YouTube Music metadata library. It searches videos, music tracks, albums, artists, podcasts, and channels, and returns rich per-item metadata with content-type classification. tutubo has no pytube dependency.
 
+## Errors
+
+A failed request or reply in a channel, a playlist, a video search or a caption listing raises a class of `tutubo.errors`. All of them are a `TutuboError`.
+
+| Class | Meaning |
+| --- | --- |
+| `NotFound` | YouTube answered HTTP 404 for a page |
+| `Unavailable` | No usable answer: time limit, connection, 429, 5xx or a block page. It has `status` and `retry_after` |
+| `AccessDenied` | HTTP 401 or 403 without a block page. A subclass of `Unavailable` |
+| `UnreadableReply` | The parser does not know the reply. `ListingError` is one |
+
+An error is also an instance of the class of the request library or of the parser, such as `requests.HTTPError` or `RuntimeError`. `YoutubeMusicSearch` raises the errors of `ytmusicapi`.
+
 ## Overview
 
 tutubo queries YouTube and YouTube Music search endpoints and channel pages, and returns typed Python objects. All metadata comes from search results or channel tabs. tutubo fetches a video's own page only when you call `.get()`.

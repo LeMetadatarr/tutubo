@@ -43,6 +43,7 @@ from tutubo.captions import CaptionError, CaptionTrack, parse_caption_tracks, wa
 from tutubo.download import _family_args
 from tutubo.transport import FamilyAdapter, resolve_family
 from tutubo.version import __version__
+from tutubo.errors import TutuboError
 
 AUDIO_FORMAT = "bestaudio[format_note*=original][format_id!*=drc]/bestaudio[format_id!*=drc]/bestaudio"
 EXIT_ERROR = 1
@@ -98,7 +99,7 @@ def _scrub(text: object) -> str:
     return _PARAM.sub("<removed>", text)
 
 
-class FetchError(RuntimeError):
+class FetchError(TutuboError, RuntimeError):
     """A video, a caption file or an audio track could not be fetched, for a reason other than a bot check. The message never
     holds an address."""
 
