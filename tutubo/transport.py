@@ -163,7 +163,8 @@ def make_session(family: Union[str, int, None] = None) -> Any:
         except ImportError:
             logger.warning(
                 "TUTUBO_TRANSPORT=curl_cffi but curl_cffi is not installed; "
-                "falling back to requests. Install with `uv pip install --prerelease=allow 'tutubo[stealth]'`."
+                "falling back to requests. Install with `uv pip install --prerelease=allow 'tutubo[stealth]'` "
+                "(without uv: `pip install --pre 'tutubo[stealth]'`)."
             )
     try:
         from unblock_requests import CloudflareSession
