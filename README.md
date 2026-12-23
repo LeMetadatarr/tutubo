@@ -159,7 +159,7 @@ Badge to resolution mapping: `"4K"` maps to `"2160p"`, `"8K"` maps to `"4320p"`,
 tutubo fetches channel and playlist HTML pages through a pluggable session (`requests.Session` by default). Set `TUTUBO_TRANSPORT=curl_cffi` to use browser-fingerprinted TLS:
 
 ```bash
-export TUTUBO_TRANSPORT=curl_cffi   # requires: pip install tutubo[stealth]
+export TUTUBO_TRANSPORT=curl_cffi   # requires: uv pip install --prerelease=allow "tutubo[stealth]"
 ```
 
 Or inject a session object directly:

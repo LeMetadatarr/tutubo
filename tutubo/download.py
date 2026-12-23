@@ -22,7 +22,7 @@ def _require_ytdlp() -> None:
     """Raise RuntimeError if the ``yt-dlp`` binary is not on PATH."""
     if not shutil.which("yt-dlp"):
         raise RuntimeError(
-            "yt-dlp not found. Install it with: pip install yt-dlp"
+            "yt-dlp not found. Install it with: uv pip install yt-dlp"
         )
 
 
