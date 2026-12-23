@@ -171,8 +171,8 @@ class _Session:
     def get(self, *a, **kw):
         return _Resp(self.html)
 
-    def post(self, *a, **kw):
-        return _Resp("{}")
+    def post(self, *a, **kw):  # the last page of the list
+        return _Resp('{"onResponseReceivedActions": [{"appendContinuationItemsAction": {"continuationItems": []}}]}')
 
 
 def _playlist(data):
@@ -214,7 +214,9 @@ def test_playlist_thumbnail_falls_back_to_first_video(load_fixture):
 
 
 def test_playlist_thumbnail_none_for_empty_playlist():
-    assert _playlist({"metadata": {}}).thumbnail_url is None
+    empty = {"contents": {"twoColumnBrowseResultsRenderer": {"tabs": [{"tabRenderer": {"content": {
+        "sectionListRenderer": {"contents": [{"itemSectionRenderer": {"contents": []}}]}}}}]}}}
+    assert _playlist(empty).thumbnail_url is None
 
 
 class _PostSession(_Session):

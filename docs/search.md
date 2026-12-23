@@ -6,6 +6,8 @@
 
 ---
 
+A search raises `ListingError` for a reply in which the parser knows nothing. A result that it does not read is skipped, and the debug log names it. A search without a match gives nothing. A later page of another layout, after results came, ends the search with a warning.
+
 ## Constructing a search
 
 ```python

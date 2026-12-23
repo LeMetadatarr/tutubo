@@ -37,6 +37,7 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable, Dict, Optional, Tuple
+from tutubo.errors import TutuboError
 
 try:
     import fcntl
@@ -56,7 +57,7 @@ PAUSED_EXIT = 75  # EX_TEMPFAIL: try again after the pause
 _threads = threading.RLock()
 
 
-class BackedOff(RuntimeError):
+class BackedOff(TutuboError, RuntimeError):
     """A request was not sent because YouTube asked for a check and the pause has not run out."""
 
     def __init__(self, kind: str, until: float, reason: str = ""):

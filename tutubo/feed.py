@@ -18,6 +18,7 @@ from xml.parsers import expat
 
 from tutubo import backoff
 from tutubo.fetch import plain_session
+from tutubo.errors import TutuboError
 
 FEED_URL = "https://www.youtube.com/feeds/videos.xml"
 MAX_BYTES = 2_000_000
@@ -28,7 +29,7 @@ _NS = {"a": "http://www.w3.org/2005/Atom", "yt": "http://www.youtube.com/xml/sch
        "m": "http://search.yahoo.com/mrss/"}
 
 
-class FeedError(RuntimeError):
+class FeedError(TutuboError, RuntimeError):
     """The feed could not be read: bad channel id, failed request, oversized or malformed answer."""
 
 

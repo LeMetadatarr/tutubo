@@ -10,11 +10,13 @@ import logging
 import os
 import pathlib
 import re
+from http.client import HTTPException
 from typing import Optional
-import requests
 from urllib import error as urllib_error, parse, request as urllib_request
 
 from tutubo import backoff
+from tutubo.errors import (CALLER_ERRORS, HTTP_ERRORS, REQUEST_ERRORS, Unavailable, also, carried, json_of,
+                           not_json, refused, status_of, too_large)
 
 logger = logging.getLogger(__name__)
 
@@ -45,15 +47,11 @@ _HEADERS = {
 }
 
 
-_HTTP_ERRORS: tuple = (requests.HTTPError,)
-_REQUEST_ERRORS: tuple = (requests.RequestException,)
-try:  # curl_cffi sessions raise their own exception hierarchy
-    from curl_cffi.requests import exceptions as _cffi_exc
-
-    _HTTP_ERRORS += (_cffi_exc.HTTPError,)
-    _REQUEST_ERRORS += (_cffi_exc.RequestException,)
-except ImportError:
-    pass
+def _no_answer(error: BaseException) -> Exception:
+    """The error for a request of a session that got no answer."""
+    exc = also(Unavailable, RuntimeError)(f"Network error calling YouTube API: {error}")
+    exc.response, exc.request = getattr(error, "response", None), getattr(error, "request", None)
+    return exc
 
 
 def _post(endpoint: str, params: dict, body: dict, session: Optional[object] = None) -> dict:
@@ -66,27 +64,56 @@ def _post(endpoint: str, params: dict, body: dict, session: Optional[object] = N
     backoff.check("search")
     url = f"{_BASE_URL}/{endpoint}?{parse.urlencode(params)}"
     data = json.dumps(body).encode()
+    what = f"YouTube API {endpoint}"
     if session is not None:
+        resp = None
         try:
             resp = session.post(url, data=data, headers=_HEADERS, timeout=30)
             resp.raise_for_status()
             result = resp.json()
-        except _HTTP_ERRORS as e:
-            code = getattr(getattr(e, "response", None), "status_code", None) or "error"
+        except CALLER_ERRORS as e:
+            raise RuntimeError(f"{what}: {e}") from e
+        except HTTP_ERRORS as e:
+            reply = getattr(e, "response", None)
+            code = status_of(e)
+            if not code:  # the transfer failed: no status, or a cut reply
+                backoff.failed("search", "network error")
+                raise _no_answer(e) from e
             backoff.failed("search", f"HTTP {code}")
-            raise RuntimeError(f"YouTube API returned HTTP {code} for {endpoint}") from e
-        except _REQUEST_ERRORS as e:
-            raise RuntimeError(f"Network error calling YouTube API: {e}") from e
+            raise refused(what, code, getattr(reply, "headers", None), getattr(reply, "text", ""),
+                          RuntimeError, response=reply, original=e) from e
+        except REQUEST_ERRORS + (ValueError, RuntimeError) as e:
+            if isinstance(e, json.JSONDecodeError) and resp is not None:
+                error = not_json(what, e, resp.text, RuntimeError)
+                if isinstance(error, Unavailable):
+                    error.status = getattr(resp, "status_code", None)
+                raise error from e
+            if isinstance(e, RecursionError) or (isinstance(e, ValueError) and resp is not None):
+                raise too_large(what, e) from e
+            if status_of(e):  # a raise_for_status hook of the session
+                backoff.failed("search", f"HTTP {status_of(e)}")
+                raise refused(what, status_of(e), getattr(e.response, "headers", None),
+                              getattr(e.response, "text", ""), RuntimeError, response=e.response, original=e) from e
+            if isinstance(e, RuntimeError):  # a challenge that the transport cannot pass
+                raise carried(Unavailable, e, f"Network error calling YouTube API: {e}") from e
+            raise _no_answer(e) from e
     else:
         req = urllib_request.Request(url, data=data, headers=_HEADERS, method="POST")
         try:
             with urllib_request.urlopen(req, timeout=30) as resp:
-                result = json.loads(resp.read())
+                body_read = resp.read()
         except urllib_error.HTTPError as e:
             backoff.failed("search", f"HTTP {e.code}")
-            raise RuntimeError(f"YouTube API returned HTTP {e.code} for {endpoint}") from e
+            try:  # a block page says so
+                text = e.read().decode("utf-8", "replace") if e.fp else ""
+            except (OSError, HTTPException):
+                text = ""  # the status decides
+            raise refused(what, e.code, e.headers, text, RuntimeError) from e
         except urllib_error.URLError as e:
-            raise RuntimeError(f"Network error calling YouTube API: {e.reason}") from e
+            raise also(Unavailable, RuntimeError)(f"Network error calling YouTube API: {e.reason}") from e
+        except (OSError, HTTPException) as e:  # a time limit or a cut reply while the body is read
+            raise carried(Unavailable, e, f"{what}: {type(e).__name__}") from e
+        result = json_of(what, body_read.decode("utf-8", "replace"))
     backoff.after_success("search")
     if _RECORD_DIR:
         query = body.get("query") or params.get("query") or body.get("continuation", "continuation")

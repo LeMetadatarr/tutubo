@@ -9,6 +9,8 @@ import urllib.parse
 from typing import Any, Iterator, List, Optional
 from urllib.parse import parse_qs
 
+from tutubo.errors import TutuboError, UnreadableReply, unreadable
+
 logger = logging.getLogger(__name__)
 
 
@@ -49,11 +51,11 @@ def channel_name(url: str) -> str:
 # HTML → JSON extraction
 # ---------------------------------------------------------------------------
 
-class ListingError(RuntimeError):
+class ListingError(UnreadableReply):
     """A page of a listing cannot be read."""
 
 
-class _HTMLParseError(Exception):
+class _HTMLParseError(TutuboError):
     pass
 
 
@@ -125,7 +127,7 @@ def initial_data(html: str, url: str = "", info=None) -> dict:
                 return _parse_object(html, m.end())
             except _HTMLParseError:
                 continue
-    raise _HTMLParseError(f"ytInitialData not found in page HTML {_page(html, url, info)}")
+    raise unreadable(f"ytInitialData not found in page HTML {_page(html, url, info)}", _HTMLParseError, html, info)
 
 
 def get_ytcfg(html: str, url: str = "", info=None) -> dict:
@@ -139,7 +141,7 @@ def get_ytcfg(html: str, url: str = "", info=None) -> dict:
                 continue
     if result:
         return result
-    raise _HTMLParseError(f"ytcfg not found in page HTML {_page(html, url, info)}")
+    raise unreadable(f"ytcfg not found in page HTML {_page(html, url, info)}", _HTMLParseError, html, info)
 
 
 # ---------------------------------------------------------------------------
@@ -318,4 +320,5 @@ def player_response(html: str, url: str = "", info=None) -> dict:
             continue
         if isinstance(obj, dict):
             return obj
-    raise _HTMLParseError(f"ytInitialPlayerResponse not found in page HTML {_page(html, url, info)}")
+    raise unreadable(f"ytInitialPlayerResponse not found in page HTML {_page(html, url, info)}", _HTMLParseError,
+                     html, info)
