@@ -53,13 +53,13 @@ AD = {"searchPyvRenderer": {"ads": [{}]}}
 NOTICE = {"messageRenderer": {}}
 
 
-@pytest.mark.parametrize("empty", [[section(LOCKUP)], [section(AD)], [section(NOTICE)], []])
+@pytest.mark.parametrize("empty", [[section(LOCKUP)], [section(AD)], [section({"backgroundPromoRenderer": {}})], []])
 def test_each_empty_page_is_followed_by_the_next(empty):
     assert ids(search(empty, empty, [section(video("c"))])) == ["c"]
 
 
 @pytest.mark.parametrize("pages", [
-    ([section(LOCKUP)], [section(NOTICE)], [section(LOCKUP)]),
+    ([section(LOCKUP)], [section(AD)], [section(LOCKUP)]),
     ([section(AD)], [section(AD)], [section(LOCKUP)]),
     ([section(LOCKUP)], [section(AD)], [])])
 def test_a_search_that_gives_nothing_raises_after_its_last_page(pages):
@@ -67,6 +67,13 @@ def test_a_search_that_gives_nothing_raises_after_its_last_page(pages):
     with pytest.raises(ListingError, match="lockupViewModel"):
         ids(s)
     assert s.asked == [None, "1", "2"]
+
+
+def test_a_notice_of_the_last_section_ends_the_search():
+    s = search([section(LOCKUP)], [section(NOTICE)], [section(video("c"))])
+    with pytest.raises(ListingError, match="lockupViewModel"):
+        ids(s)
+    assert s.asked == [None, "1"]
 
 
 def test_a_search_with_nothing_to_skip_is_empty():
