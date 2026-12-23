@@ -1,5 +1,13 @@
 # Changelog
 
+## [5.0.2a1](https://github.com/LeMetadatarr/tutubo/tree/5.0.2a1) (2026-12-23)
+
+[Full Changelog](https://github.com/LeMetadatarr/tutubo/compare/5.0.1a1...5.0.2a1)
+
+**Merged pull requests:**
+
+- fix: give the status and final address in the page errors [\#86](https://github.com/LeMetadatarr/tutubo/pull/86) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [5.0.1a1](https://github.com/LeMetadatarr/tutubo/tree/5.0.1a1) (2026-12-23)
 
 [Full Changelog](https://github.com/LeMetadatarr/tutubo/compare/5.0.0a1...5.0.1a1)
