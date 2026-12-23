@@ -104,8 +104,8 @@ def _post(endpoint: str, params: dict, body: dict, session: Optional[object] = N
                 body_read = resp.read()
         except urllib_error.HTTPError as e:
             backoff.failed("search", f"HTTP {e.code}")
-            raise refused(what, e.code, e.headers, "",
-                          RuntimeError) from e
+            text = e.read().decode("utf-8", "replace") if e.fp else ""  # a block page says so
+            raise refused(what, e.code, e.headers, text, RuntimeError) from e
         except urllib_error.URLError as e:
             raise also(Unavailable, RuntimeError)(f"Network error calling YouTube API: {e.reason}") from e
         except (OSError, HTTPException) as e:  # a time limit or a cut reply while the body is read
