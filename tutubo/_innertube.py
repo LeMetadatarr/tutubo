@@ -12,6 +12,7 @@ import pathlib
 import re
 from http.client import HTTPException
 from typing import Optional
+from http.client import HTTPException
 from urllib import error as urllib_error, parse, request as urllib_request
 
 from tutubo import backoff
@@ -104,7 +105,10 @@ def _post(endpoint: str, params: dict, body: dict, session: Optional[object] = N
                 body_read = resp.read()
         except urllib_error.HTTPError as e:
             backoff.failed("search", f"HTTP {e.code}")
-            text = e.read().decode("utf-8", "replace") if e.fp else ""  # a block page says so
+            try:  # a block page says so
+                text = e.read().decode("utf-8", "replace") if e.fp else ""
+            except (OSError, HTTPException):
+                text = ""  # the status decides
             raise refused(what, e.code, e.headers, text, RuntimeError) from e
         except urllib_error.URLError as e:
             raise also(Unavailable, RuntimeError)(f"Network error calling YouTube API: {e.reason}") from e
