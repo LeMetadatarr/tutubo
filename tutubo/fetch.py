@@ -300,7 +300,8 @@ def ytdlp_command() -> List[str]:
         return [str(beside)]
     found = shutil.which("yt-dlp")
     if not found:
-        raise FetchError("yt-dlp not found. Install it with: uv pip install yt-dlp")
+        raise FetchError("yt-dlp not found. Install it with: uv pip install yt-dlp "
+                         "(without uv: pip install yt-dlp)")
     return [found]
 
 
