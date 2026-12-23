@@ -18,6 +18,8 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from tutubo._utils import ListingError
+
 from tutubo import _innertube
 from tutubo._utils import (
     DeferredGeneratorList,
@@ -1351,9 +1353,8 @@ class TestPlaylistInit:
 
     def test_extract_video_ids_empty(self):
         from tutubo.channel import Playlist
-        ids, cont = Playlist._extract_video_ids("{}")
-        assert ids == []
-        assert cont is None
+        with pytest.raises(ListingError):  # not a page of a playlist
+            Playlist._extract_video_ids("{}")
 
     def test_extract_video_ids_section0_path(self):
         from tutubo.channel import Playlist
@@ -1493,8 +1494,8 @@ class TestChannelMisc:
 
     def test_extract_playlist_ids_empty(self):
         from tutubo.channel import Channel
-        ids, cont = Channel._extract_playlist_ids({})
-        assert ids == []
+        with pytest.raises(ListingError):  # not a page of a channel
+            Channel._extract_playlist_ids({})
 
     def test_extract_playlist_ids_grid_form(self):
         from tutubo.channel import Channel
@@ -1680,8 +1681,8 @@ class TestChannelMisc:
     def test_extract_items_empty(self):
         from tutubo.channel import Channel
         ch = Channel("https://youtube.com/@x")
-        v, c = ch._extract_items("{}", "videos")
-        assert v == [] and c is None
+        with pytest.raises(ListingError):  # neither a first page nor a continuation
+            ch._extract_items("{}", "videos")
 
     def test_metadata_rows_from_item_videoRenderer(self):
         from tutubo.channel import Channel
