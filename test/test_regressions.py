@@ -272,6 +272,7 @@ def test_regression_channel_continuation_post_raises_on_http_error(monkeypatch):
     ch.language = "en-US,en;q=0.9"
     ch._ytcfg = {"INNERTUBE_API_KEY": "x"}
     ch._visitor_data = None
+    ch._timeout = 30
 
     with pytest.raises(RuntimeError):
         ch._continuation_post("sometoken")

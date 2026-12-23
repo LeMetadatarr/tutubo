@@ -2,6 +2,25 @@
 
 A YouTube and YouTube Music metadata library. It searches videos, music tracks, albums, artists, podcasts, and channels, and returns rich per-item metadata with content-type classification. tutubo has no pytube dependency.
 
+## Errors
+
+A failed request or reply in a channel, a playlist, a video search or a caption listing raises a class of `tutubo.errors`. All of them are a `TutuboError`.
+
+| Class | Meaning |
+| --- | --- |
+| `NotFound` | YouTube answered HTTP 404 or 410 for a page. It has `status` |
+| `Unavailable` | No usable answer: time limit, connection, 429, 5xx or a block page. It has `status` and `retry_after` |
+| `AccessDenied` | HTTP 401 or 403 without a block page. A subclass of `Unavailable` |
+| `UnreadableReply` | The parser does not know the reply, or YouTube answered HTTP 400, or the reply holds a number or a depth over the limit of Python. `ListingError` is one |
+
+A malformed address or header is a fault of the caller, not `Unavailable`: a channel or playlist raises the error of the request library, a search a `RuntimeError` and a caption listing a `CaptionError`.
+
+An error that a `raise_for_status` hook of a session raises with its reply follows the table. An error without an HTTP error status has no `status`.
+
+A bot challenge that `CloudflareSession` cannot pass is `Unavailable`, also a `RuntimeError`.
+
+An error is also an instance of the class of the request library or of the parser, such as `requests.HTTPError` or `RuntimeError`. `YoutubeMusicSearch` raises the errors of `ytmusicapi`.
+
 ## Overview
 
 tutubo queries YouTube and YouTube Music search endpoints and channel pages, and returns typed Python objects. All metadata comes from search results or channel tabs. tutubo fetches a video's own page only when you call `.get()`.

@@ -1,5 +1,21 @@
 # Changelog
 
+## [5.0.5a1](https://github.com/LeMetadatarr/tutubo/tree/5.0.5a1) (2026-12-23)
+
+[Full Changelog](https://github.com/LeMetadatarr/tutubo/compare/5.0.4a1...5.0.5a1)
+
+**Merged pull requests:**
+
+- fix: let the caller set the time limit of a channel, a playlist and a search [\#90](https://github.com/LeMetadatarr/tutubo/pull/90) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
+## [5.0.4a1](https://github.com/LeMetadatarr/tutubo/tree/5.0.4a1) (2026-12-23)
+
+[Full Changelog](https://github.com/LeMetadatarr/tutubo/compare/5.0.3a1...5.0.4a1)
+
+**Merged pull requests:**
+
+- fix: raise the errors of tutubo.errors for a failed request or reply [\#89](https://github.com/LeMetadatarr/tutubo/pull/89) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [5.0.3a1](https://github.com/LeMetadatarr/tutubo/tree/5.0.3a1) (2026-12-23)
 
 [Full Changelog](https://github.com/LeMetadatarr/tutubo/compare/5.0.2a1...5.0.3a1)
@@ -210,11 +226,15 @@
 
 ## [4.1.0a1](https://github.com/LeMetadatarr/tutubo/tree/4.1.0a1) (2026-04-30)
 
-[Full Changelog](https://github.com/LeMetadatarr/tutubo/compare/4.0.0...4.1.0a1)
+[Full Changelog](https://github.com/LeMetadatarr/tutubo/compare/4.0.0a1...4.1.0a1)
 
 **Merged pull requests:**
 
 - feat: surface canonical YouTube IDs \(channelId, browseId\) in search results [\#31](https://github.com/LeMetadatarr/tutubo/pull/31) ([JarbasAl](https://github.com/JarbasAl))
+
+## [4.0.0a1](https://github.com/LeMetadatarr/tutubo/tree/4.0.0a1) (2026-04-29)
+
+[Full Changelog](https://github.com/LeMetadatarr/tutubo/compare/4.0.0...4.0.0a1)
 
 
 

@@ -129,7 +129,9 @@ def _read_pause(url, api_key, kind, deadline, out):
             until = datetime.fromisoformat(row["until"].replace("Z", "+00:00")).timestamp()
             out.append(min(until, time.time() + backoff.MAX_WAIT_S))
     except (requests.RequestException, ValueError, KeyError, TypeError, AttributeError) as e:
-        log.debug("media-archivist back-off not read: %s", e)
+        # the text of a header error quotes the header, key included
+        log.debug("media-archivist back-off not read: %s",
+                  type(e).__name__ if isinstance(e, requests.exceptions.InvalidHeader) else e)
 
 
 def remote_pause(url, api_key, kind, timeout=5):
