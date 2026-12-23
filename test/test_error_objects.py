@@ -160,3 +160,17 @@ def test_a_block_page_in_a_channel_search():
     (videos, RuntimeError), (playlist, RuntimeError), (search, RuntimeError), (captions, CaptionError)])
 def test_a_challenge_of_the_transport_is_unavailable(call, old):
     check(call, RuntimeError("Cloudflare challenge"), [errors.Unavailable, old])
+
+
+@pytest.mark.parametrize("status", [0, 200])
+@pytest.mark.parametrize("call", [videos, search])
+def test_a_transport_error_with_a_reply_is_not_an_http_error(call, status):
+    error = CurlHTTPError("cut", response=Reply(status))
+    exc = check(call, error, [errors.Unavailable])
+    assert f"HTTP {status}" not in str(exc) and "HTTP error" not in str(exc)
+
+
+def test_a_retry_after_that_is_no_number():
+    answer = Reply(429, "no")
+    answer.headers = {"Retry-After": "\u00b2"}
+    assert check(videos, answer, [errors.Unavailable], 429).retry_after is None
