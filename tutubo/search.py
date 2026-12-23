@@ -627,13 +627,13 @@ class YoutubeMusicSearch:
 
 
 def search_yt(query: str, as_dict: bool = True, parse: bool = False, max_res: int = 50,
-              session: Optional[object] = None, family: Optional[str] = None) -> Iterator:
+              session: Optional[object] = None, family: Optional[str] = None, timeout: float = 30) -> Iterator:
     """Convenience generator: yield ``max_res`` search results for ``query``.
 
     With ``as_dict=True`` items come out as plain dicts (``.as_dict``).
     With ``parse=True`` previews are upgraded to full objects (extra HTTP per item).
     """
-    s = YoutubeSearch(query, preview=not parse, session=session, family=family)
+    s = YoutubeSearch(query, preview=not parse, session=session, family=family, timeout=timeout)
     for v in s.iterate_youtube(max_res=max_res):
         if as_dict:
             yield v.as_dict
