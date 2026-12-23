@@ -1040,10 +1040,10 @@ class Channel:
 
         ids = []
         for p in playlists:
-            if "gridPlaylistRenderer" in p:
-                ids.append(p["gridPlaylistRenderer"]["playlistId"])
-            elif "lockupViewModel" in p:
-                ids.append(p["lockupViewModel"]["contentId"])
+            playlist_id = (p.get("gridPlaylistRenderer", {}).get("playlistId")
+                           or p.get("lockupViewModel", {}).get("contentId"))
+            if playlist_id:
+                ids.append(playlist_id)
             else:
                 logger.debug("skipped a playlists item: %s", list(p))
         tab = next((t for t in tabs if _tab_name(t) == "playlists" and "content" in t), None)

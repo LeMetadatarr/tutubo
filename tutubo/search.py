@@ -82,6 +82,11 @@ class SearchType(enum.IntEnum):
     ALL = enum.auto()
 
 
+#: results that are no content, and the notices that say there is none
+_NOTICES = frozenset(("backgroundPromoRenderer", "messageRenderer"))
+_NOT_CONTENT = _NOTICES | {"didYouMeanRenderer", "showingResultsForRenderer", "includingResultsForRenderer",
+                           "horizontalCardListRenderer", "searchPyvRenderer", "adSlotRenderer"}
+_SHORTS_KEYS = frozenset(("gridShelfViewModel", "reelShelfRenderer"))
 _OTHER_LAYOUT_KEYS = frozenset(("lockupViewModel", "movieRenderer", "gridShelfViewModel", "officialCardViewModel"))
 _SEARCH_TYPES = {VideoPreview: SearchType.VIDEOS, PlaylistPreview: SearchType.PLAYLISTS,
                  YoutubeMixPreview: SearchType.YOUTUBE_MIX}
@@ -282,6 +287,26 @@ class YoutubeSearch:
                 raise
             logger.warning("search %r ends early: %s", self.query, exc)
 
+    def _check_first_page(self, entries: list) -> None:
+        """For a first page of an unfiltered search that gave no result: raise
+        ``ListingError`` when results of it were skipped."""
+        if any(_NOTICES & entry.keys() for entry in entries):
+            return
+        skipped = [entry for entry in entries if entry and not _NOT_CONTENT & entry.keys()]
+        if not skipped:
+            return
+        kinds = sorted({next(iter(entry)) for entry in skipped})
+        if _SHORTS_KEYS.issuperset(kinds) and not (self.shorts and "gridShelfViewModel" in kinds):
+            hint = "; pass shorts=True to read them" if "gridShelfViewModel" in kinds else ""
+            logger.warning("search %r: the first page holds only Shorts%s", self.query, hint)
+            return
+        hint = ""
+        if not self.extra_layouts and any(
+                preview is not None for entry in skipped if "gridShelfViewModel" not in entry
+                for preview in _other_layouts(entry)):
+            hint = "; pass extra_layouts=True to read them"
+        raise ListingError(f"a search page of {self.query!r} gave no result, it holds {', '.join(kinds)}{hint}")
+
     def _parse_pages(self, continuation: Optional[str] = None,
                      search_type: SearchType = SearchType.ALL,
                      given: Optional[set] = None) -> Iterator:
@@ -320,10 +345,11 @@ class YoutubeSearch:
                 continuation_renderer = s['continuationItemRenderer']
 
         next_continuation = None
-        if continuation_renderer:
-            next_continuation = continuation_renderer['continuationEndpoint'][
-                'continuationCommand']['token']
+        if continuation_renderer is not None:
+            next_continuation = (continuation_renderer.get('continuationEndpoint', {})
+                                 .get('continuationCommand', {}).get('token'))
 
+        hits = 0
         if item_renderer:
             raw_video_list = item_renderer.get('contents', [])
             full = _full_video_ids(raw_video_list, self.extra_layouts) if self.shorts else set()
@@ -339,6 +365,7 @@ class YoutubeSearch:
                     if preview is None:
                         logger.debug("skipped a result of another layout: %s", list(video_details))
                     elif search_type in (SearchType.ALL, SearchType.YOUTUBE, _SEARCH_TYPES[type(preview)]):
+                        hits += 1
                         yield preview
 
                 if video_details.get('searchPyvRenderer', {}).get('ads'):
@@ -351,31 +378,41 @@ class YoutubeSearch:
 
                 elif 'shelfRenderer' in video_details and \
                         search_type in (SearchType.ALL, SearchType.YOUTUBE, SearchType.RELATED_VIDEOS):
-                    content = video_details['shelfRenderer']['content'].get("verticalListRenderer")
-                    if content:
-                        for v in content['items']:
+                    content = video_details['shelfRenderer'].get('content', {}).get("verticalListRenderer", {})
+                    for v in content.get('items', []):
+                        if 'videoRenderer' in v:
+                            hits += 1
                             yield RelatedVideoPreview(v['videoRenderer'])
+                        else:
+                            logger.debug("skipped a shelf item: %s", list(v))
                     continue
 
                 elif 'radioRenderer' in video_details and \
                         search_type in (SearchType.ALL, SearchType.YOUTUBE, SearchType.YOUTUBE_MIX):
+                    hits += 1
                     yield YoutubeMixPreview(video_details['radioRenderer'])
                     continue
 
                 elif 'playlistRenderer' in video_details and \
                         search_type in (SearchType.ALL, SearchType.YOUTUBE, SearchType.PLAYLISTS):
+                    hits += 1
                     yield PlaylistPreview(video_details['playlistRenderer'])
                     continue
 
                 elif 'channelRenderer' in video_details and \
                         search_type in (SearchType.ALL, SearchType.YOUTUBE, SearchType.CHANNELS):
+                    hits += 1
                     yield ChannelPreview(video_details['channelRenderer'])
                     continue
 
                 elif 'horizontalCardListRenderer' in video_details and \
                         search_type in (SearchType.RELATED_QUERIES, SearchType.YOUTUBE, SearchType.ALL):
-                    for v in video_details['horizontalCardListRenderer']['cards']:
-                        yield RelatedSearch(v['searchRefinementCardRenderer'])
+                    for v in video_details['horizontalCardListRenderer'].get('cards', []):
+                        if 'searchRefinementCardRenderer' in v:
+                            hits += 1
+                            yield RelatedSearch(v['searchRefinementCardRenderer'])
+                        else:
+                            logger.debug("skipped a card: %s", list(v))
                     continue
 
                 elif 'didYouMeanRenderer' in video_details:
@@ -389,11 +426,17 @@ class YoutubeSearch:
 
                 elif 'videoRenderer' in video_details and \
                         search_type in (SearchType.ALL, SearchType.YOUTUBE, SearchType.VIDEOS):
+                    hits += 1
                     yield VideoPreview(video_details['videoRenderer'])
 
                 else:
                     logger.debug("skipped a search result: %s", list(video_details))
 
+            if continuation is None and not hits and search_type in (SearchType.ALL, SearchType.YOUTUBE):
+                self._check_first_page(raw_video_list)
+
+        if continuation_renderer is not None and not next_continuation:
+            raise ListingError(f"a search page of {self.query!r} names a next page without a token")
         if next_continuation:
             yield from self._parse_pages(next_continuation, search_type, given)
 

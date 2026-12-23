@@ -15,7 +15,7 @@ A search reads videos, playlists, mixes, channels and shelves, in the order of t
 
 `YoutubeSearch`, `search_yt` and the factory classmethods take both. These results stand between the others, so they count towards `max_res` and move other results down.
 
-A search raises `ListingError` for a reply in which the parser knows nothing. A result that it does not read is skipped, and the debug log names it. A search without a match gives nothing. A later page of another layout, after results came, ends the search with a warning.
+A search raises `ListingError` for a reply in which the parser knows nothing. It also raises for an unfiltered search whose first page gives no result because each result of it was skipped, and the message names their kinds. A page of only Shorts gives an empty list with one warning, and a page that says there is no result gives an empty list. A result that it does not read is skipped, and the debug log names it. A search without a match gives nothing. A later page of another layout, after results came, ends the search with a warning.
 
 ## Constructing a search
 
