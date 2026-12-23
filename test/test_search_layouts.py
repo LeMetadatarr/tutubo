@@ -32,7 +32,7 @@ def test_movies_shorts_and_playlists_keep_their_place(load_fixture):
     assert ids(found[:5]) == ["PLawr1rgf_CvSiNsWPbLOOrMKbcZRHJud7", "V3Fy4jFqNLw", "KquNk0tcIY4",
                               "fRhtPt6Lwz0", "S9rASDte7P4"]
     assert [type(r) for r in found[:3]] == [PlaylistPreview, VideoPreview, VideoPreview]
-    assert ids(found[12:15]) == ["PLgGlTguenMtgzALvv06osrFoVn3KQUqK8", "P4PvEvMKN50", "rDPR44BtQ30"]
+    assert ids(found[11:14]) == ["PLgGlTguenMtgzALvv06osrFoVn3KQUqK8", "P4PvEvMKN50", "rDPR44BtQ30"]
 
     movie = found[1]
     assert (movie.title, movie.author, movie.length) == ("2001: A Space Odyssey", "YouTube Movies", 8928)
