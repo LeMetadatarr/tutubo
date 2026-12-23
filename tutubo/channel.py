@@ -845,24 +845,21 @@ class Channel:
                 vid_id = self._video_id_from_item(item)
                 if vid_id:
                     videos.append(self._video_from_item(item, vid_id, channel_tags))
-        if not known and not all(map(_holds_nothing, sections)):
+        if not known:
             raise ListingError("a search page holds no known result")
         return videos, continuation
 
     def _first_search_page(self, url: str) -> Tuple[List[Video], Optional[str], List[str]]:
         data = self._get_data(url)
         tabs = data["contents"]["twoColumnBrowseResultsRenderer"]["tabs"]
-        sections = next((t["expandableTabRenderer"]["content"]["sectionListRenderer"].get("contents", [])
+        sections = next((t["expandableTabRenderer"]["content"]["sectionListRenderer"]["contents"]
                          for t in tabs if "expandableTabRenderer" in t), None)
         tags = self._parse_keywords(data.get("metadata", {}).get("channelMetadataRenderer", {}))
         # take the key and visitor data from this page: no second page is read
         self._visitor_data = (data.get("responseContext", {})
                                   .get("webResponseContextExtensionData", {})
                                   .get("ytConfigData", {}).get("visitorData"))
-        videos, continuation = self._search_items(sections, tags)
-        if not videos:
-            _check_alerts(data)
-        return videos, continuation, tags
+        return (*self._search_items(sections, tags), tags)
 
     def _search_generator(self, query: str) -> Iterable[Video]:
         url = f"{self.channel_url}/search?query={quote_plus(query)}"

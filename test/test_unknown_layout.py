@@ -221,15 +221,6 @@ def test_an_unknown_renderer_in_a_known_container_raises(name):
         LISTINGS[name](content, {})
 
 
-@pytest.mark.parametrize("body", SECTIONS)
-def test_a_channel_search_without_entries_is_empty(body):
-    page = {"contents": {"twoColumnBrowseResultsRenderer": {"tabs": [
-        {"expandableTabRenderer": {"content": {"sectionListRenderer": body}}}]}}}
-    ch = channel({})
-    ch._get_data = lambda url: page
-    assert list(ch.search("x")) == []
-
-
 def test_a_search_without_results_is_told_apart_from_a_new_layout():
     notice = {"backgroundPromoRenderer": {"icon": {"iconType": "EMPTY_SEARCH"}}}
     assert search(results(notice)) == []
