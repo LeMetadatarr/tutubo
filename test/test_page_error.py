@@ -10,6 +10,9 @@ class Reply:
     url = "https://www.youtube.com/@x"
     text = "<html><title>Before you continue</title></html>"
 
+    def raise_for_status(self):
+        pass
+
 
 class Site:
     def get(self, url, **kwargs):
