@@ -146,7 +146,7 @@ Collapse order:
 
 ## PODCAST classification
 
-A title or description that says podcast gives `Category.PODCAST` (confidence 0.7), except for a live stream, for anime, and for a text that also names a film. Publisher data is the reliable path: pass `is_podcast=True` to `classify_video()`, or a `"podcast"` channel tag. The source for `is_podcast=True` is `Channel.podcasts`, which reads the YouTube Podcasts tab. That tab appears only when the channel owner has made podcast shows.
+A title or description that says podcast gives `Category.PODCAST` (confidence 0.7), except for a live stream, for anime, and for a text that also names a film. A scheduled video is `Category.UPCOMING`, and a title with a children's word is `Category.KIDS`. Publisher data is the reliable path: pass `is_podcast=True` to `classify_video()`, or a `"podcast"` channel tag. The source for `is_podcast=True` is `Channel.podcasts`, which reads the YouTube Podcasts tab. That tab appears only when the channel owner has made podcast shows.
 
 ```python
 from mediavocab.text import classify_video

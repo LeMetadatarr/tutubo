@@ -230,7 +230,7 @@ v.as_dict         # dict
 
 `Video.content_type` calls `classify_video()` with `channel_tags=self.channel_tags`. Because `channel_tags` are populated at construction time from `Channel.keywords`, even a video with a plain title can receive a specific content type when the channel itself carries strong tags.
 
-Example: a video titled "Episode 42" on a channel tagged `["podcast", "interview"]` classifies as `ContentType.VIDEO` (no title keyword match), but a live stream on the same channel classifies as `ContentType.LIVE_NEWS` if the channel also carries a `"news"` tag.
+Example: a video titled "Episode 42" on a channel tagged `["podcast", "interview"]` classifies as `ContentType.PODCAST`.
 
 ```python
 c = Channel("https://www.youtube.com/@BBCNews")
