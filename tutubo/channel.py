@@ -285,10 +285,11 @@ class Playlist:
     def thumbnail_url(self) -> Optional[str]:
         """The playlist's own thumbnail, else the first video's thumbnail, else ``None``."""
         if not self._thumbnail_url:
-            first = next(iter(self.videos), None)
-            self._thumbnail_url = self._page_thumbnail() or (
-                f"https://img.youtube.com/vi/{first.video_id}/hqdefault.jpg"
-                if first else None)
+            self._thumbnail_url = self._page_thumbnail()
+            if not self._thumbnail_url:
+                first = next(iter(self.videos), None)
+                if first:
+                    self._thumbnail_url = f"https://img.youtube.com/vi/{first.video_id}/hqdefault.jpg"
         return self._thumbnail_url
 
     def _page_thumbnail(self) -> Optional[str]:
@@ -343,6 +344,9 @@ class Playlist:
                 if (not sections or _MESSAGES & kinds or "playlistVideoListRenderer" in kinds
                         or any(x.get("itemSectionRenderer", {}).get("contents") == [] for x in sections)):
                     return [], None
+                raise ListingError("a playlist page holds no known list")
+            if isinstance(data, dict) and "contents" in data:
+                raise ListingError("a playlist page holds no known list")
             items = _continuation_items(data)
 
         if items:

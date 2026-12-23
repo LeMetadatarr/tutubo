@@ -51,8 +51,8 @@ def playlist(data, reply=None):
 
 
 def playlist_page(*entries):
-    return tabs("x", {"sectionListRenderer": {"contents": [
-        {"itemSectionRenderer": {"contents": list(entries)}}]}})
+    content = {"sectionListRenderer": {"contents": [{"itemSectionRenderer": {"contents": list(entries)}}]}}
+    return {"contents": {"twoColumnBrowseResultsRenderer": {"tabs": [{"tabRenderer": {"content": content}}]}}}
 
 
 def search(*replies):
