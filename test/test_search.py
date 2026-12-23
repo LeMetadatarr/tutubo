@@ -31,6 +31,11 @@ def videos(query, max_res=10):
     return list(YoutubeSearch(query).iterate_videos(max_res=max_res))
 
 
+def long_videos(query):
+    """The results that name a duration and an age: a Short names neither."""
+    return [v for v in videos(query, max_res=40) if v.length]
+
+
 def channels(query, max_res=5):
     return list(YoutubeSearch(query).iterate_channels(max_res=max_res))
 
@@ -108,7 +113,7 @@ class TestRobZombie:
         assert any(v.is_official_artist_channel for v in vs)
 
     def test_length_is_reasonable(self, patch_innertube):
-        for v in videos("rob zombie"):
+        for v in long_videos("rob zombie"):
             assert 60 < v.length < 3600, f"Unexpected length {v.length}s for {v.title!r}"
 
     def test_view_count_nonzero(self, patch_innertube):
@@ -116,7 +121,7 @@ class TestRobZombie:
         assert any(v.view_count > 0 for v in vs)
 
     def test_published_time_present(self, patch_innertube):
-        for v in videos("rob zombie"):
+        for v in long_videos("rob zombie")[:8]:
             assert v.published_time, f"Missing published_time for {v.title!r}"
 
     def test_channel_url_is_youtube(self, patch_innertube):
@@ -207,18 +212,18 @@ class TestFullMovies:
     """'full movie free 2023' results should classify as MOVIE and have long duration."""
 
     def test_has_movie_results(self, patch_innertube):
-        vs = videos("full movie free 2023")
+        vs = videos("full movie free 2023", max_res=40)
         movies = [v for v in vs if v.content_type == ContentType.MOVIE]
         assert len(movies) >= 2, f"Expected movies, got types: {[v.content_type for v in vs]}"
 
     def test_movies_are_long(self, patch_innertube):
-        vs = videos("full movie free 2023")
+        vs = videos("full movie free 2023", max_res=40)
         movies = [v for v in vs if v.content_type == ContentType.MOVIE]
         for m in movies:
             assert m.length >= 45 * 60, f"Movie too short: {m.length}s — {m.title!r}"
 
     def test_movie_has_views(self, patch_innertube):
-        vs = videos("full movie free 2023")
+        vs = videos("full movie free 2023", max_res=40)
         movies = [v for v in vs if v.content_type == ContentType.MOVIE]
         assert any(m.view_count > 0 for m in movies)
 

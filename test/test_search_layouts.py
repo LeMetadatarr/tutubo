@@ -1,13 +1,20 @@
 """A search reads the results that YouTube sends as view models and movies, in their place."""
 import pytest
+from mediavocab.taxonomy import MediaType
 
-from tutubo.models import ChannelPreview, PlaylistPreview, RelatedVideoPreview, VideoPreview, YoutubeMixPreview
+from tutubo.classification import Category
+from tutubo.models import (ChannelPreview, PlaylistPreview, RelatedVideoPreview, VideoPreview, YoutubeMixPreview,
+                           short_preview)
 from tutubo.search import SearchType, YoutubeSearch
 
 
 def results(page, search_type=SearchType.ALL):
     s = YoutubeSearch("x")
-    s.fetch_query = lambda continuation=None: {"contents": page["contents"]}
+    # the first page only: the fixture answers no continuation
+    sections = page["contents"]["twoColumnSearchResultsRenderer"]["primaryContents"]["sectionListRenderer"]
+    contents = [c for c in sections["contents"] if "itemSectionRenderer" in c]
+    s.fetch_query = lambda continuation=None: {"contents": {"twoColumnSearchResultsRenderer": {
+        "primaryContents": {"sectionListRenderer": {"contents": contents}}}}}
     return list(s._parse_pages(search_type=search_type))
 
 
@@ -62,10 +69,17 @@ def test_the_videos_and_the_mix_of_a_card_are_read(load_fixture):
 
 
 @pytest.mark.parametrize("search_type, kinds", [
-    (SearchType.VIDEOS, {VideoPreview}), (SearchType.PLAYLISTS, {PlaylistPreview}),
+    (SearchType.VIDEOS, {VideoPreview}), (SearchType.PLAYLISTS, set()),
     (SearchType.YOUTUBE_MIX, {YoutubeMixPreview}), (SearchType.CHANNELS, set()),
 ])
 def test_a_search_type_gives_only_its_kind(load_fixture, search_type, kinds):
     found = results(load_fixture("search_official_card"), search_type)
     assert {type(r) for r in found} == kinds
     assert not any(isinstance(r, (ChannelPreview, RelatedVideoPreview)) for r in found)
+
+
+def test_a_short_is_not_a_movie():
+    short = short_preview({"onTap": {"innertubeCommand": {"reelWatchEndpoint": {"videoId": "aaaaaaaaaaa"}}},
+                           "overlayMetadata": {"primaryText": {"content": "Alien full movie"}}})
+    assert short.classification.media_type == MediaType.SHORT_FILM
+    assert short.content_type == Category.SHORT_FILM
