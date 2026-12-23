@@ -7,7 +7,7 @@ from http.client import IncompleteRead
 import pytest
 import requests
 
-from tutubo import _innertube, channel, errors
+from tutubo import _innertube, arr, channel, errors
 from tutubo._utils import ListingError
 from tutubo.captions import CaptionError, list_caption_tracks
 from tutubo.channel import Channel, Playlist
@@ -174,3 +174,86 @@ def test_a_retry_after_that_is_no_number():
     answer = Reply(429, "no")
     answer.headers = {"Retry-After": "\u00b2"}
     assert check(videos, answer, [errors.Unavailable], 429).retry_after is None
+
+
+def hooked(status, kind=requests.HTTPError):
+    """The error that a ``raise_for_status`` hook of a session raises, with its reply."""
+    return kind(f"{status} from the hook", response=Reply(status))
+
+
+@pytest.mark.parametrize("error", [requests.HTTPError, CurlHTTPError])
+@pytest.mark.parametrize("call, status, kind", [
+    (videos, 404, errors.NotFound), (videos, 429, errors.Unavailable), (playlist, 403, errors.AccessDenied),
+    (search, 429, errors.Unavailable), (captions, 429, errors.Unavailable),
+])
+def test_an_error_with_a_reply_keeps_it(call, status, kind, error):
+    raised = hooked(status, error)
+    exc = check(call, raised, [kind], status)
+    assert exc.response is raised.response
+
+
+@pytest.mark.parametrize("call", [videos, search, captions])
+def test_too_many_redirects_keeps_its_reply_and_has_no_status(call):
+    raised = hooked(302, requests.TooManyRedirects)
+    exc = check(call, raised, [errors.Unavailable])
+    assert exc.response is raised.response
+
+
+@pytest.mark.parametrize("error", errors.CALLER_ERRORS if hasattr(errors, "CALLER_ERRORS")
+                         else (requests.exceptions.InvalidURL,))
+@pytest.mark.parametrize("call, old", [
+    (videos, None), (playlist, None), (search, RuntimeError), (captions, CaptionError)])
+def test_a_malformed_address_or_header_is_no_outage(call, old, error):
+    raised = error("bad")
+    with pytest.raises(old or error) as err:
+        call(raised)
+    assert not isinstance(err.value, errors.Unavailable)
+    assert old or err.value is raised
+
+
+@pytest.mark.parametrize("body", ["9" * 5000, RecursionError("too deep")])
+def test_a_reply_that_python_cannot_hold_is_unreadable(body):
+    answer = Reply(200, body)
+    if isinstance(body, RecursionError):  # the depth that raises differs between Python versions
+        def too_deep():
+            raise body
+        answer.json = too_deep
+    exc = check(search, answer, [errors.UnreadableReply, RuntimeError])
+    assert not isinstance(exc, errors.Unavailable) and len(str(exc)) < 300
+    if isinstance(body, str):
+        with pytest.raises(errors.UnreadableReply):
+            errors.json_of("x", body)
+
+
+def test_a_missing_page_keeps_its_request():
+    answer = Reply(404, "no")
+    answer.request = object()
+    assert check(videos, answer, [errors.NotFound], 404).request is answer.request
+
+
+def test_an_error_number_stays(monkeypatch):
+    def reset(*a, **kw):
+        raise ConnectionResetError(104, "reset")
+
+    monkeypatch.setattr(_innertube.urllib_request, "urlopen", reset)
+    with pytest.raises(errors.Unavailable) as err:
+        YoutubeSearch("x").fetch_query()
+    exc = err.value
+    for other in (exc, pickle.loads(pickle.dumps(exc)), copy.copy(exc), copy.deepcopy(exc)):
+        assert other.errno == 104 and str(other) == "YouTube API search: ConnectionResetError"
+
+
+def test_a_class_joined_twice_is_copied():
+    exc = errors.also(errors.Unavailable, errors.also(errors.UnreadableReply, ValueError))("x")
+    for other in (pickle.loads(pickle.dumps(exc)), copy.deepcopy(exc)):
+        assert type(other) is type(exc) and isinstance(other, ValueError)
+
+
+def test_classes_that_python_cannot_join_give_the_plain_class():
+    assert errors.also(errors.Unavailable, bool) is errors.Unavailable
+
+
+def test_a_key_is_not_logged(caplog):
+    with caplog.at_level("DEBUG"):
+        arr._read_pause("http://127.0.0.1:1", "s3cret\n", "search", 1, [])
+    assert "s3cret" not in caplog.text and caplog.text
