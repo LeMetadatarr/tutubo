@@ -49,17 +49,58 @@ def test_the_next_page_is_read_when_the_first_gives_nothing():
     assert ids(search([section(LOCKUP)], [section(video("b"))])) == ["b"]
 
 
-@pytest.mark.parametrize("second", [[section(LOCKUP)], [section({"messageRenderer": {}})], []])
-def test_a_search_that_gives_nothing_raises_after_two_pages(second):
-    s = search([section(LOCKUP)], second, [section(video("c"))])
-    with pytest.raises(ListingError):
+AD = {"searchPyvRenderer": {"ads": [{}]}}
+NOTICE = {"messageRenderer": {}}
+
+
+@pytest.mark.parametrize("empty", [[section(LOCKUP)], [section(AD)], [section(NOTICE)], []])
+def test_each_empty_page_is_followed_by_the_next(empty):
+    assert ids(search(empty, empty, [section(video("c"))])) == ["c"]
+
+
+@pytest.mark.parametrize("pages", [
+    ([section(LOCKUP)], [section(NOTICE)], [section(LOCKUP)]),
+    ([section(AD)], [section(AD)], [section(LOCKUP)]),
+    ([section(LOCKUP)], [section(AD)], [])])
+def test_a_search_that_gives_nothing_raises_after_its_last_page(pages):
+    s = search(*pages)
+    with pytest.raises(ListingError, match="lockupViewModel"):
         ids(s)
-    assert s.asked == [None, "1"]
+    assert s.asked == [None, "1", "2"]
+
+
+def test_a_search_with_nothing_to_skip_is_empty():
+    s = search([section(AD)], [section(AD)], [])
+    assert ids(s) == [] and s.asked == [None, "1", "2"]
+
+
+@pytest.mark.parametrize("pages, asked", [
+    (([section(video("a"))], [section(video("b"))]), [None]),
+    (([section(AD)], [section(video("a"))], [section(video("b"))]), [None, "1"])])
+def test_max_res_reads_no_page_after_the_last_result_it_needs(pages, asked):
+    s = search(*pages)
+    assert [r.video_id for r in s.iterate_youtube(max_res=1)] == ["a"]
+    assert s.asked == asked
+
+
+def test_a_notice_equal_to_one_of_the_last_section_does_not_end_the_search():
+    page = [section({"messageRenderer": {}}), section(video("a")), section({"messageRenderer": {}})]
+    assert ids(search(page)) == ["a"]
+
+
+LOCKUP_VIDEO = {"lockupViewModel": {
+    "contentId": "vvvvvvvvvvv", "contentType": "LOCKUP_CONTENT_TYPE_VIDEO",
+    "metadata": {"lockupMetadataViewModel": {"title": {"content": "A video"}}}}}
+
+
+@pytest.mark.parametrize("first", [
+    video("vvvvvvvvvvv"),
+    {"shelfRenderer": {"content": {"verticalListRenderer": {"items": [video("vvvvvvvvvvv")]}}}}])
+def test_a_plain_video_is_not_given_again_as_a_lockup(first):
+    found = ids(search([section(first)], [section(LOCKUP_VIDEO)], extra_layouts=True))
+    assert found == ["vvvvvvvvvvv"]
 
 
 def test_a_video_of_a_lockup_is_not_given_again_as_a_plain_video():
-    lockup = {"lockupViewModel": {
-        "contentId": "vvvvvvvvvvv", "contentType": "LOCKUP_CONTENT_TYPE_VIDEO",
-        "metadata": {"lockupMetadataViewModel": {"title": {"content": "A video"}}}}}
-    found = ids(search([section(lockup)], [section(video("vvvvvvvvvvv"))], extra_layouts=True))
+    found = ids(search([section(LOCKUP_VIDEO)], [section(video("vvvvvvvvvvv"))], extra_layouts=True))
     assert found == ["vvvvvvvvvvv"]
