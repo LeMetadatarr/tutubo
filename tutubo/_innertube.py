@@ -15,7 +15,7 @@ from typing import Optional
 from urllib import error as urllib_error, parse, request as urllib_request
 
 from tutubo import backoff
-from tutubo.errors import HTTP_ERRORS, REQUEST_ERRORS, Unavailable, also, json_of, refused, unreadable
+from tutubo.errors import HTTP_ERRORS, REQUEST_ERRORS, Unavailable, also, carried, json_of, not_json, refused
 
 logger = logging.getLogger(__name__)
 
@@ -69,10 +69,14 @@ def _post(endpoint: str, params: dict, body: dict, session: Optional[object] = N
             backoff.failed("search", f"HTTP {code or 'error'}")
             raise refused(what, code,
                           getattr(reply, "headers", None), getattr(reply, "text", ""), RuntimeError) from e
-        except REQUEST_ERRORS + (ValueError,) as e:
-            if isinstance(e, ValueError) and resp is not None:  # the reply is not JSON
-                raise unreadable(f"{what}: not JSON", RuntimeError, resp.text,
-                                 (getattr(resp, "status_code", None), getattr(resp, "url", url))) from e
+        except REQUEST_ERRORS + (ValueError, RuntimeError) as e:
+            if isinstance(e, json.JSONDecodeError) and resp is not None:
+                error = not_json(what, e, resp.text, RuntimeError)
+                if isinstance(error, Unavailable):
+                    error.status = getattr(resp, "status_code", None)
+                raise error from e
+            if isinstance(e, RuntimeError):  # a challenge that the transport cannot pass
+                raise carried(Unavailable, e, f"Network error calling YouTube API: {e}") from e
             raise also(Unavailable, RuntimeError)(f"Network error calling YouTube API: {e}") from e
     else:
         req = urllib_request.Request(url, data=data, headers=_HEADERS, method="POST")
@@ -86,7 +90,7 @@ def _post(endpoint: str, params: dict, body: dict, session: Optional[object] = N
         except urllib_error.URLError as e:
             raise also(Unavailable, RuntimeError)(f"Network error calling YouTube API: {e.reason}") from e
         except (OSError, HTTPException) as e:  # a time limit or a cut reply while the body is read
-            raise also(Unavailable, type(e))(f"{what}: {type(e).__name__}") from e
+            raise carried(Unavailable, e, f"{what}: {type(e).__name__}") from e
         result = json_of(what, body_read.decode("utf-8", "replace"))
     backoff.after_success("search")
     if _RECORD_DIR:

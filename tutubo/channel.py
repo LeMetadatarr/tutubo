@@ -15,7 +15,7 @@ from urllib.parse import quote_plus
 from tutubo._utils import (channel_name, initial_data, get_ytcfg, page_info, DeferredGeneratorList,
                           duration_from_item, title_from_item, ListingError)
 from tutubo import backoff
-from tutubo.errors import HTTP_ERRORS, REQUEST_ERRORS, Unavailable, also, json_of, refused
+from tutubo.errors import HTTP_ERRORS, REQUEST_ERRORS, Unavailable, also, carried, json_of, refused
 from tutubo.transport import default_session, make_session
 
 logger = logging.getLogger(__name__)
@@ -90,8 +90,8 @@ def _request(what: str, send, *, item: bool = False):
     backoff.check("listing")
     try:
         resp = send()
-    except REQUEST_ERRORS as exc:
-        raise also(Unavailable, type(exc))(f"{what}: {exc}") from exc
+    except REQUEST_ERRORS + (RuntimeError,) as exc:  # RuntimeError: a challenge that the transport cannot pass
+        raise carried(Unavailable, exc, f"{what}: {exc}") from exc
     try:
         backoff.after("listing", resp)
     except HTTP_ERRORS as exc:
@@ -865,8 +865,11 @@ class Channel:
                 videos, continuation = self._search_items(
                     page["onResponseReceivedActions"][0]["appendContinuationItemsAction"]["continuationItems"],
                     tags)
-        except Unavailable:
-            raise
+        except Unavailable as exc:
+            if not isinstance(exc, ValueError):
+                raise
+            # a block page in place of JSON, which raised ListingError before
+            raise also(Unavailable, ListingError)(f"Cannot read a search page of {url}: {exc}") from exc
         except (AttributeError, IndexError, KeyError, TypeError, ValueError) as exc:
             raise ListingError(f"Cannot read a search page of {url}: {exc!r}") from exc
 

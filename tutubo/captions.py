@@ -168,7 +168,7 @@ def watch_player(video: str, session: Optional[object] = None,
             cookies=_YT_COOKIES,
             timeout=30,
         )
-    except REQUEST_ERRORS + (ConnectionError, TimeoutError) as exc:
+    except REQUEST_ERRORS + (ConnectionError, TimeoutError, RuntimeError) as exc:
         raise also(Unavailable, CaptionError)(f"could not read the watch page of {vid}: {exc}") from exc
     except Exception as exc:
         raise CaptionError(f"could not read the watch page of {vid}: {exc}") from exc
