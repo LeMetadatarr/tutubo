@@ -36,31 +36,38 @@ _KNOWN_RESULTS = frozenset((
     "showingResultsForRenderer", "includingResultsForRenderer", "officialCardViewModel"))
 
 
+def _inner(node: dict, *keys: str) -> dict:
+    """The object at the path ``keys``; empty when a part is missing or null."""
+    for key in keys:
+        node = node.get(key) or {}
+    return node
+
+
 def _other_layouts(entry: dict) -> Iterator:
     """The previews of a result that is a view model or a movie, or holds them."""
-    if "lockupViewModel" in entry:
+    if entry.get("lockupViewModel") is not None:
         yield lockup_preview(entry["lockupViewModel"])
-    elif "movieRenderer" in entry:
+    elif entry.get("movieRenderer") is not None:
         yield movie_preview(entry["movieRenderer"])
-    elif "gridShelfViewModel" in entry:
-        for item in entry["gridShelfViewModel"].get("contents", []):
-            yield short_preview(item.get("shortsLockupViewModel", {}))
+    elif entry.get("gridShelfViewModel") is not None:
+        for item in entry["gridShelfViewModel"].get("contents") or ():
+            yield short_preview(_inner(item or {}, "shortsLockupViewModel"))
     else:
-        shelves = [content.get("horizontalShelfViewModel", {})
-                   for content in entry.get("officialCardViewModel", {}).get("contents", [])]
-        shelves.append(entry.get("shelfRenderer", {}).get("content", {}).get("horizontalListRenderer", {}))
+        shelves = [_inner(content or {}, "horizontalShelfViewModel")
+                   for content in _inner(entry, "officialCardViewModel").get("contents") or ()]
+        shelves.append(_inner(entry, "shelfRenderer", "content", "horizontalListRenderer"))
         for shelf in shelves:
-            for item in shelf.get("items", []):
-                if "lockupViewModel" in item:
+            for item in shelf.get("items") or ():
+                if item and item.get("lockupViewModel") is not None:
                     yield lockup_preview(item["lockupViewModel"])
 
 
 def _full_video_ids(entries: list, extra_layouts: bool = False) -> set:
     """Ids of the videos of a page that come with all their fields."""
-    found = [entry["videoRenderer"] for entry in entries if "videoRenderer" in entry]
+    found = [_inner(entry, "videoRenderer") for entry in entries]
     for entry in entries:
-        shelf = entry.get("shelfRenderer", {}).get("content", {}).get("verticalListRenderer", {})
-        found += [item.get("videoRenderer", {}) for item in shelf.get("items", [])]
+        shelf = _inner(entry, "shelfRenderer", "content", "verticalListRenderer")
+        found += [_inner(item or {}, "videoRenderer") for item in shelf.get("items") or ()]
     ids = {video.get("videoId") for video in found}
     if extra_layouts:
         for entry in entries:
@@ -328,6 +335,7 @@ class YoutubeSearch:
                              for s in sections if 'itemSectionRenderer' in s]
             entries = [entry for contents in item_sections for entry in contents]
             if entries:
+                entries = [entry for entry in entries if entry is not None]
                 known = any(_KNOWN_RESULTS & entry.keys() for entry in entries)
             else:
                 known = not sections or any(
@@ -345,15 +353,15 @@ class YoutubeSearch:
 
         next_continuation = None
         if continuation_renderer is not None:
-            next_continuation = (continuation_renderer.get('continuationEndpoint', {})
-                                 .get('continuationCommand', {}).get('token'))
+            next_continuation = _inner(continuation_renderer, 'continuationEndpoint', 'continuationCommand').get('token')
 
         hits = 0
         ended = False
         if item_sections:
             full = _full_video_ids(entries, self.extra_layouts) if self.shorts else set()
             plain = _full_video_ids(entries) if self.extra_layouts else set()
-            for video_details in entries:
+            for entry in entries:
+                video_details = {kind: value for kind, value in entry.items() if value is not None}
                 is_shorts = "gridShelfViewModel" in video_details
                 wanted = self.shorts if is_shorts else self.extra_layouts
                 for preview in _other_layouts(video_details) if wanted else ():
@@ -362,7 +370,7 @@ class YoutubeSearch:
                             continue
                         given.add(preview.video_id)
                     if preview is None:
-                        logger.debug("skipped a result of another layout: %s", list(video_details))
+                        logger.debug("skipped a result of another layout: %s", list(entry))
                     elif search_type in (SearchType.ALL, SearchType.YOUTUBE, _SEARCH_TYPES[type(preview)]):
                         hits += 1
                         yield preview
@@ -372,19 +380,19 @@ class YoutubeSearch:
 
                 elif _OTHER_LAYOUT_KEYS & video_details.keys():
                     if not wanted:
-                        logger.debug("skipped a result of another layout: %s", list(video_details))
+                        logger.debug("skipped a result of another layout: %s", list(entry))
                     continue
 
                 elif 'shelfRenderer' in video_details and \
                         search_type in (SearchType.ALL, SearchType.YOUTUBE, SearchType.RELATED_VIDEOS):
-                    content = video_details['shelfRenderer'].get('content', {}).get("verticalListRenderer", {})
-                    for v in content.get('items', []):
-                        if 'videoRenderer' in v:
+                    content = _inner(video_details, 'shelfRenderer', 'content', 'verticalListRenderer')
+                    for v in content.get('items') or ():
+                        if v and v.get('videoRenderer') is not None:
                             hits += 1
                             listed.add(v['videoRenderer'].get('videoId'))
                             yield RelatedVideoPreview(v['videoRenderer'])
                         else:
-                            logger.debug("skipped a shelf item: %s", list(v))
+                            logger.debug("skipped a shelf item: %s", list(v or ()))
                     continue
 
                 elif 'radioRenderer' in video_details and \
@@ -407,12 +415,12 @@ class YoutubeSearch:
 
                 elif 'horizontalCardListRenderer' in video_details and \
                         search_type in (SearchType.RELATED_QUERIES, SearchType.YOUTUBE, SearchType.ALL):
-                    for v in video_details['horizontalCardListRenderer'].get('cards', []):
-                        if 'searchRefinementCardRenderer' in v:
+                    for v in video_details['horizontalCardListRenderer'].get('cards') or ():
+                        if v and v.get('searchRefinementCardRenderer') is not None:
                             hits += 1
                             yield RelatedSearch(v['searchRefinementCardRenderer'])
                         else:
-                            logger.debug("skipped a card: %s", list(v))
+                            logger.debug("skipped a card: %s", list(v or ()))
                     continue
 
                 elif 'didYouMeanRenderer' in video_details:
@@ -421,8 +429,8 @@ class YoutubeSearch:
                 elif 'backgroundPromoRenderer' in video_details:
                     continue
 
-                elif 'messageRenderer' in video_details:
-                    if any(video_details is e for e in item_sections[-1]):  # the results end here
+                elif 'messageRenderer' in entry:  # its name says it all, so a null counts
+                    if any(entry is e for e in item_sections[-1]):  # the results end here
                         ended = True
                         break
                     continue
@@ -435,7 +443,7 @@ class YoutubeSearch:
                     yield VideoPreview(video_details['videoRenderer'])
 
                 else:
-                    logger.debug("skipped a search result: %s", list(video_details))
+                    logger.debug("skipped a search result: %s", list(entry))
 
         if ended:
             continuation_renderer = next_continuation = None
