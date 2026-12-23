@@ -87,14 +87,49 @@ def test_another_layout_raises(read, data):
         read(data)
 
 
-@pytest.mark.parametrize("reply", [{}, {"onResponseReceivedActions": []}, None,
-                                   {"onResponseReceivedActions": [{"appendContinuationItemsAction": {
-                                       "continuationItems": [NEW]}}]}])
-def test_a_later_page_of_another_layout_raises(reply):
+LATER = [{}, {"onResponseReceivedActions": []}, None,
+         {"onResponseReceivedActions": [{"appendContinuationItemsAction": {"continuationItems": [NEW]}}]}]
+
+
+def warnings(caplog):
+    return [r.getMessage() for r in caplog.records if r.levelname == "WARNING"]
+
+
+@pytest.mark.parametrize("reply", LATER)
+def test_an_unknown_later_page_ends_a_list_that_has_items(reply, caplog):
     listing = channel(tabs("videos", grid(video("aaaaaaaaaaa"), MORE)), reply).videos
+    assert ids(listing) == ["aaaaaaaaaaa"] and len(warnings(caplog)) == 1
+    pl = playlist(playlist_page({"lockupViewModel": {"contentId": "a"}}, MORE), reply)
+    pl._initial_data = None
+    pl._html = "<script>var ytInitialData = %s;</script>" % json.dumps(
+        {"contents": {"twoColumnBrowseResultsRenderer": {"tabs": [{"tabRenderer": {"content": {
+            "sectionListRenderer": {"contents": [{"itemSectionRenderer": {"contents": [
+                {"lockupViewModel": {"contentId": "a"}}]}}, MORE]}}}}]}}})
+    assert ids(pl.videos) == ["a"] and len(warnings(caplog)) == 2
+
+
+@pytest.mark.parametrize("reply", LATER)
+def test_an_unknown_later_page_raises_when_nothing_was_read(reply):
     with pytest.raises(ListingError):
-        list(listing)
-    assert listing[0].video_id == "aaaaaaaaaaa"
+        list(channel(tabs("videos", grid(MORE)), reply).videos)
+
+
+@pytest.mark.parametrize("renderer", [{}, {"continuations": []}])
+def test_a_video_list_without_contents(renderer):
+    page = playlist_page({"playlistVideoListRenderer": renderer})
+    with pytest.raises(ListingError):
+        list(playlist(page).videos)
+
+
+def test_the_thumbnail_of_a_playlist_that_cannot_be_read_is_none(caplog):
+    pl = playlist({"alerts": [{"alertRenderer": {"type": "ERROR"}}]})
+    assert pl.thumbnail_url is None and len(warnings(caplog)) == 1
+
+
+def test_a_channel_search_of_shorts_only_is_read():
+    short = SHORT["richItemRenderer"]["content"]
+    found, _ = channel({})._search_items([{"itemSectionRenderer": {"contents": [short]}}], [])
+    assert ids(found) == ["sssssssssss"]
 
 
 @pytest.mark.parametrize("name, content", [
@@ -133,9 +168,11 @@ def test_an_empty_playlist_and_a_search_without_a_match_are_empty():
     assert search(results({"backgroundPromoRenderer": {}})) == []
 
 
-def test_a_search_page_of_unknown_results_raises():
+@pytest.mark.parametrize("reply", [{}, results({"newViewModel": {}}, more=True)])
+def test_an_unknown_later_search_page_ends_the_results(reply, caplog):
+    assert search(results(found("a"), more=True), reply) == ["a"] and len(warnings(caplog)) == 1
     with pytest.raises(ListingError):
-        search(results(found("a"), more=True), results({"newViewModel": {}}, more=True))
+        search(results(more=True), reply)
 
 
 def test_shorts_are_read_from_the_layout_that_youtube_serves():
