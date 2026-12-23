@@ -265,14 +265,12 @@ class YoutubeSearch:
         When ``preview`` is False each item is upgraded to a full object via
         :meth:`get`, which costs an extra HTTP request per item.
         """
-        idx = 0
-        for r in self._iterate_and_parse(search_type=search_type):
-            idx += 1
-            if 0 < max_res < idx:
-                break
+        for idx, r in enumerate(self._iterate_and_parse(search_type=search_type), 1):
             if not self.preview:
                 r = r.get()
             yield r
+            if idx == max_res:  # before the next page is asked for
+                break
 
     def _iterate_and_parse(self, continuation: Optional[str] = None,
                            search_type: SearchType = SearchType.ALL) -> Iterator:
@@ -287,33 +285,34 @@ class YoutubeSearch:
                 raise
             logger.warning("search %r ends early: %s", self.query, exc)
 
-    def _check_first_page(self, entries: list) -> None:
-        """For a first page of an unfiltered search that gave no result: raise
-        ``ListingError`` when results of it were skipped."""
-        if any(_NOTICES & entry.keys() for entry in entries):
-            return
-        skipped = [entry for entry in entries if entry and not _NOT_CONTENT & entry.keys()]
+    def _check_skipped(self, skipped: list) -> None:
+        """For an unfiltered search that gave no result: raise ``ListingError``
+        when ``skipped``, its results that were not read, holds one."""
         if not skipped:
             return
         kinds = sorted({next(iter(entry)) for entry in skipped})
         if _SHORTS_KEYS.issuperset(kinds) and not (self.shorts and "gridShelfViewModel" in kinds):
             hint = "; pass shorts=True to read them" if "gridShelfViewModel" in kinds else ""
-            logger.warning("search %r: the first page holds only Shorts%s", self.query, hint)
+            logger.warning("search %r: no result, only Shorts%s", self.query, hint)
             return
         hint = ""
         if not self.extra_layouts and any(
                 preview is not None for entry in skipped if "gridShelfViewModel" not in entry
                 for preview in _other_layouts(entry)):
             hint = "; pass extra_layouts=True to read them"
-        raise ListingError(f"a search page of {self.query!r} gave no result, it holds {', '.join(kinds)}{hint}")
+        raise ListingError(f"the search of {self.query!r} gave no result, it holds {', '.join(kinds)}{hint}")
 
     def _parse_pages(self, continuation: Optional[str] = None,
                      search_type: SearchType = SearchType.ALL,
-                     given: Optional[set] = None, missed: Optional[list] = None) -> Iterator:
-        """``given`` holds the ids of the videos of other layouts that an earlier
-        page or this one gave. ``missed`` holds the entries of a first page that
-        gave no result."""
-        given = set() if given is None else given
+                     given: Optional[set] = None, missed: Optional[list] = None,
+                     listed: Optional[set] = None) -> Iterator:
+        """``given`` and ``listed`` hold the ids of the videos of other layouts and
+        of the plain videos that an earlier page or this one gave. ``missed`` holds
+        the results that were not read, while the search has given nothing."""
+        if given is None:  # the first call
+            given, listed = set(), set()
+            if continuation is None and search_type in (SearchType.ALL, SearchType.YOUTUBE):
+                missed = []
         raw_results = self.fetch_query(continuation)
 
         try:
@@ -359,7 +358,7 @@ class YoutubeSearch:
                 wanted = self.shorts if is_shorts else self.extra_layouts
                 for preview in _other_layouts(video_details) if wanted else ():
                     if isinstance(preview, VideoPreview):
-                        if preview.video_id in (full if is_shorts else plain) or preview.video_id in given:
+                        if preview.video_id in (full if is_shorts else plain) or preview.video_id in given or preview.video_id in listed:
                             continue
                         given.add(preview.video_id)
                     if preview is None:
@@ -382,6 +381,7 @@ class YoutubeSearch:
                     for v in content.get('items', []):
                         if 'videoRenderer' in v:
                             hits += 1
+                            listed.add(v['videoRenderer'].get('videoId'))
                             yield RelatedVideoPreview(v['videoRenderer'])
                         else:
                             logger.debug("skipped a shelf item: %s", list(v))
@@ -422,7 +422,7 @@ class YoutubeSearch:
                     continue
 
                 elif 'messageRenderer' in video_details:
-                    if video_details in item_sections[-1]:  # the results end here
+                    if any(video_details is e for e in item_sections[-1]):  # the results end here
                         ended = True
                         break
                     continue
@@ -431,6 +431,7 @@ class YoutubeSearch:
                         video_details['videoRenderer'].get('videoId') not in given and \
                         search_type in (SearchType.ALL, SearchType.YOUTUBE, SearchType.VIDEOS):
                     hits += 1
+                    listed.add(video_details['videoRenderer'].get('videoId'))
                     yield VideoPreview(video_details['videoRenderer'])
 
                 else:
@@ -440,19 +441,16 @@ class YoutubeSearch:
             continuation_renderer = next_continuation = None
         if continuation_renderer is not None and not next_continuation:
             raise ListingError(f"a search page of {self.query!r} names a next page without a token")
-        if (continuation is None or missed is not None) and not hits and \
-                search_type in (SearchType.ALL, SearchType.YOUTUBE):
-            if missed is None and next_continuation:
-                missed = entries  # read one more page before this counts as a failure
+        if missed is not None:
+            # a notice excuses the first page only: a later one does not excuse what was skipped before it
+            if hits or (continuation is None and any(_NOTICES & e.keys() for e in entries)):
+                missed = None
             else:
-                # the notice of a second page does not excuse what the first one skipped
-                self._check_first_page(entries if missed is None else
-                                       missed + [e for e in entries if not _NOTICES & e.keys()])
-                return
-        else:
-            missed = None
+                missed += [e for e in entries if e and not _NOT_CONTENT & e.keys()]
         if next_continuation:
-            yield from self._parse_pages(next_continuation, search_type, given, missed)
+            yield from self._parse_pages(next_continuation, search_type, given, missed, listed)
+        elif missed is not None:
+            self._check_skipped(missed)
 
     # ------------------------------------------------------------------
     # Typed result iterators

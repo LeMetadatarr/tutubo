@@ -15,7 +15,7 @@ A search reads videos, playlists, mixes, channels and shelves, in the order of t
 
 `YoutubeSearch`, `search_yt` and the factory classmethods take both. These results stand between the others, so they count towards `max_res` and move other results down.
 
-A search raises `ListingError` for a reply in which the parser knows nothing. When the first page of an unfiltered search gives no result and names a next page, the search reads one more page. It raises when those pages give no result and results of them were skipped, and the message names their kinds. It reads no third page then. A page of only Shorts gives an empty list with one warning, and a page that says there is no result gives an empty list. A result that it does not read is skipped, and the debug log names it. A search without a match gives nothing. A later page of another layout, after results came, ends the search with a warning.
+A search raises `ListingError` for a reply in which the parser knows nothing. A search reads the next page also when a page gives no result. An unfiltered search raises it also at its end, when the whole search gave no result and results were skipped, and the message names their kinds. A page of only Shorts gives an empty list with one warning, and a search whose first page says there is no result gives an empty list. A result that it does not read is skipped, and the debug log names it. A search without a match gives nothing. A later page of another layout, after results came, ends the search with a warning.
 
 ## Constructing a search
 
@@ -96,7 +96,7 @@ for v in YoutubeSearch.for_concerts("black sabbath").iterate_concerts():
 
 `tutubo/search.py:182`
 
-A low-level iterator that yields all result types mixed together: `VideoPreview`, `ChannelPreview`, `PlaylistPreview`, `YoutubeMixPreview`, `RelatedVideoPreview`, `RelatedSearch`. Pass `max_res` to stop after N items (counting from 1; the iterator stops as soon as it would yield item N+1).
+A low-level iterator that yields all result types mixed together: `VideoPreview`, `ChannelPreview`, `PlaylistPreview`, `YoutubeMixPreview`, `RelatedVideoPreview`, `RelatedSearch`. Pass `max_res` to stop after N items (the iterator asks for no page after the one that holds item N).
 
 ```python
 from tutubo import YoutubeSearch
