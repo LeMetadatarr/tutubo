@@ -5,7 +5,7 @@ import pytest
 
 from tutubo import _innertube
 from tutubo.channel import Channel, Playlist, PodcastPreview
-from tutubo.search import YoutubeSearch
+from tutubo.search import YoutubeSearch, search_yt
 
 
 @pytest.fixture(autouse=True)
@@ -101,3 +101,11 @@ def test_the_objects_of_a_search_and_of_a_channel_keep_the_time_limit():
 
     assert len(made) == 4
     assert [o._timeout for o in made] == [2.5] * 4
+
+
+@pytest.mark.parametrize("given, sent", [({}, 30), ({"timeout": 2.5}, 2.5)])
+def test_search_yt_takes_the_time_limit(given, sent):
+    session = Session('{"contents": {"twoColumnSearchResultsRenderer": {"primaryContents": '
+                      '{"sectionListRenderer": {"contents": []}}}}}')
+    assert list(search_yt("x", session=session, **given)) == []
+    assert session.limits == [sent]

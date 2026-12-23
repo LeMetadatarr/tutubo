@@ -6,11 +6,11 @@
 
 ---
 
-`YoutubeSearch(query, timeout=5)` sets the limit in seconds of each request. The default is 30. The objects that its results give get the same value.
+`YoutubeSearch(query, timeout=5)` and `search_yt(query, timeout=5)` set the limit in seconds of each request. The default is 30. The objects that its results give get the same value.
 
 A search reads videos, Shorts, movies, playlists, podcasts, mixes, channels and shelves, in the order of the page. A Short has no uploader, no duration and no exact view count: `author` is `""` and `length` is 0. A movie has no view count.
 
-A search raises `ListingError` for a reply in which the parser knows nothing. A result that it does not read is skipped, and the debug log names it. A search without a match gives nothing.
+A search raises `ListingError` for a reply in which the parser knows nothing. A result that it does not read is skipped, and the debug log names it. A search without a match gives nothing. A later page that cannot be parsed, after results came, ends the search with a warning.
 
 ## Constructing a search
 

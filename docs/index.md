@@ -8,10 +8,12 @@ A failed request or reply in a channel, a playlist, a video search or a caption 
 
 | Class | Meaning |
 | --- | --- |
-| `NotFound` | YouTube answered HTTP 404 for a page |
+| `NotFound` | YouTube answered HTTP 404 or 410 for a page. It has `status` |
 | `Unavailable` | No usable answer: time limit, connection, 429, 5xx or a block page. It has `status` and `retry_after` |
 | `AccessDenied` | HTTP 401 or 403 without a block page. A subclass of `Unavailable` |
-| `UnreadableReply` | The parser does not know the reply. `ListingError` is one |
+| `UnreadableReply` | The parser does not know the reply, or YouTube answered HTTP 400. `ListingError` is one |
+
+A bot challenge that `CloudflareSession` cannot pass is `Unavailable`, also a `RuntimeError`.
 
 An error is also an instance of the class of the request library or of the parser, such as `requests.HTTPError` or `RuntimeError`. `YoutubeMusicSearch` raises the errors of `ytmusicapi`.
 

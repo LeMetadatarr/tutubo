@@ -250,9 +250,16 @@ class YoutubeSearch:
 
     def _iterate_and_parse(self, continuation: Optional[str] = None,
                            search_type: SearchType = SearchType.ALL) -> Iterator:
-        for r in self._parse_pages(continuation, search_type):
-            r._session, r._timeout = self._session, self._timeout
-            yield r
+        read = False
+        try:
+            for r in self._parse_pages(continuation, search_type):
+                r._session, r._timeout = self._session, self._timeout
+                read = True
+                yield r
+        except ListingError as exc:  # a later page: keep what came
+            if not read:
+                raise
+            logger.warning("search %r ends early: %s", self.query, exc)
 
     def _parse_pages(self, continuation: Optional[str] = None,
                      search_type: SearchType = SearchType.ALL) -> Iterator:
@@ -654,13 +661,13 @@ class YoutubeMusicSearch:
 
 
 def search_yt(query: str, as_dict: bool = True, parse: bool = False, max_res: int = 50,
-              session: Optional[object] = None, family: Optional[str] = None) -> Iterator:
+              session: Optional[object] = None, family: Optional[str] = None, timeout: float = 30) -> Iterator:
     """Convenience generator: yield ``max_res`` search results for ``query``.
 
     With ``as_dict=True`` items come out as plain dicts (``.as_dict``).
     With ``parse=True`` previews are upgraded to full objects (extra HTTP per item).
     """
-    s = YoutubeSearch(query, preview=not parse, session=session, family=family)
+    s = YoutubeSearch(query, preview=not parse, session=session, family=family, timeout=timeout)
     for v in s.iterate_youtube(max_res=max_res):
         if as_dict:
             yield v.as_dict

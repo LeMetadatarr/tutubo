@@ -15,7 +15,7 @@ from urllib.parse import quote_plus
 from tutubo._utils import (channel_name, initial_data, get_ytcfg, page_info, DeferredGeneratorList,
                           duration_from_item, title_from_item, ListingError)
 from tutubo import backoff
-from tutubo.errors import HTTP_ERRORS, REQUEST_ERRORS, Unavailable, also, json_of, refused
+from tutubo.errors import HTTP_ERRORS, REQUEST_ERRORS, Unavailable, also, carried, json_of, refused
 from tutubo.transport import default_session, make_session
 
 logger = logging.getLogger(__name__)
@@ -90,8 +90,8 @@ def _request(what: str, send, *, item: bool = False):
     backoff.check("listing")
     try:
         resp = send()
-    except REQUEST_ERRORS as exc:
-        raise also(Unavailable, type(exc))(f"{what}: {exc}") from exc
+    except REQUEST_ERRORS + (RuntimeError,) as exc:  # RuntimeError: a challenge that the transport cannot pass
+        raise carried(Unavailable, exc, f"{what}: {exc}") from exc
     try:
         backoff.after("listing", resp)
     except HTTP_ERRORS as exc:
@@ -99,8 +99,8 @@ def _request(what: str, send, *, item: bool = False):
                       getattr(resp, "text", ""), type(exc), item=item, response=resp) from exc
     return resp
 #: what a page of channel search results can hold; a message says "no match"
-_SEARCH_ENTRIES = frozenset(("videoRenderer", "reelItemRenderer", "lockupViewModel", "playlistRenderer",
-                             "messageRenderer"))
+_SEARCH_ENTRIES = frozenset(("videoRenderer", "reelItemRenderer", "shortsLockupViewModel", "lockupViewModel",
+                             "playlistRenderer", "messageRenderer"))
 _BROWSE_CONTEXT = {
     "client": {"clientName": "WEB", "clientVersion": "2.20200720.00.02"}
 }
@@ -303,7 +303,11 @@ class Playlist:
         if not self._thumbnail_url:
             self._thumbnail_url = self._page_thumbnail()
             if not self._thumbnail_url:
-                first = next(iter(self.videos), None)
+                try:
+                    first = next(iter(self.videos), None)
+                except ListingError as exc:  # a private or missing playlist
+                    logger.warning("no thumbnail of playlist %s: %s", self._playlist_id, exc)
+                    return None
                 if first:
                     self._thumbnail_url = f"https://img.youtube.com/vi/{first.video_id}/hqdefault.jpg"
         return self._thumbnail_url
@@ -351,13 +355,15 @@ class Playlist:
             except (KeyError, TypeError):
                 continue
             if contents and "playlistVideoListRenderer" in contents[0]:
-                items = contents[0]["playlistVideoListRenderer"]["contents"]
+                items = contents[0]["playlistVideoListRenderer"].get("contents")
+                if items is None:
+                    raise ListingError("a video list of a playlist has no contents")
             elif any("lockupViewModel" in c for c in contents):
                 items = contents
         if items is None:
             if sections is not None:
                 kinds = _kinds(sections)
-                if (not sections or _MESSAGES & kinds or "playlistVideoListRenderer" in kinds
+                if (not sections or _MESSAGES & kinds
                         or any(x.get("itemSectionRenderer", {}).get("contents") == [] for x in sections)):
                     return [], None
                 raise ListingError("a playlist page holds no known list")
@@ -395,10 +401,18 @@ class Playlist:
 
     def _entry_generator(self) -> Iterable[Tuple[str, Optional[int], Optional[str]]]:
         entries, continuation = self._extract_entries(json.dumps(self.data))
+        read = bool(entries)
         yield from entries
         while continuation:
             raw = self._continuation_post(continuation)
-            entries, continuation = self._extract_entries(raw)
+            try:
+                entries, continuation = self._extract_entries(raw)
+            except ListingError as exc:
+                if not read:
+                    raise
+                logger.warning("playlist %s ends early: %s", self._playlist_id, exc)
+                return
+            read = read or bool(entries)
             yield from entries
 
     def _video_id_generator(self) -> Iterable[str]:
@@ -784,10 +798,18 @@ class Channel:
         data = self._get_data(page_url)
         tags = self.keywords
         videos, continuation = self._extract_items(data, tab_suffix, channel_tags=tags)
+        read = bool(videos)
         yield from videos
         while continuation:
             raw = self._continuation_post(continuation)
-            videos, continuation = self._extract_items(raw, tab_suffix, channel_tags=tags)
+            try:
+                videos, continuation = self._extract_items(raw, tab_suffix, channel_tags=tags)
+            except ListingError as exc:
+                if not read:
+                    raise
+                logger.warning("the %s tab of %s ends early: %s", tab_suffix, self.channel_url, exc)
+                return
+            read = read or bool(videos)
             yield from videos
 
     # ------------------------------------------------------------------
@@ -848,8 +870,11 @@ class Channel:
                 videos, continuation = self._search_items(
                     page["onResponseReceivedActions"][0]["appendContinuationItemsAction"]["continuationItems"],
                     tags)
-        except Unavailable:
-            raise
+        except Unavailable as exc:
+            if not isinstance(exc, ValueError):
+                raise
+            # a block page in place of JSON, which raised ListingError before
+            raise also(Unavailable, ListingError)(f"Cannot read a search page of {url}: {exc}") from exc
         except (AttributeError, IndexError, KeyError, TypeError, ValueError) as exc:
             raise ListingError(f"Cannot read a search page of {url}: {exc!r}") from exc
 
