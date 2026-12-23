@@ -40,7 +40,7 @@ try:
     print(f"Channel via injected curl_cffi: {c3.channel_name}")
 except ImportError:
     print("curl_cffi not installed. Install with: uv pip install --prerelease=allow 'tutubo[stealth]' "
-              "(without uv: pip install --pre 'tutubo[stealth]')")
+          "(without uv: pip install --pre 'tutubo[stealth]')")
 
 # Accept-Language affects display language of some metadata fields
 c_pt = Channel(
