@@ -1,5 +1,13 @@
 # Changelog
 
+## [5.0.0a1](https://github.com/LeMetadatarr/tutubo/tree/5.0.0a1) (2026-12-23)
+
+[Full Changelog](https://github.com/LeMetadatarr/tutubo/compare/4.11.0a1...5.0.0a1)
+
+**Breaking changes:**
+
+- build!: require Python 3.11 or later [\#79](https://github.com/LeMetadatarr/tutubo/pull/79) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [4.11.0a1](https://github.com/LeMetadatarr/tutubo/tree/4.11.0a1) (2026-12-22)
 
 [Full Changelog](https://github.com/LeMetadatarr/tutubo/compare/4.10.1a1...4.11.0a1)
@@ -178,15 +186,11 @@
 
 ## [4.1.0a1](https://github.com/LeMetadatarr/tutubo/tree/4.1.0a1) (2026-04-30)
 
-[Full Changelog](https://github.com/LeMetadatarr/tutubo/compare/4.0.0a1...4.1.0a1)
+[Full Changelog](https://github.com/LeMetadatarr/tutubo/compare/4.0.0...4.1.0a1)
 
 **Merged pull requests:**
 
 - feat: surface canonical YouTube IDs \(channelId, browseId\) in search results [\#31](https://github.com/LeMetadatarr/tutubo/pull/31) ([JarbasAl](https://github.com/JarbasAl))
-
-## [4.0.0a1](https://github.com/LeMetadatarr/tutubo/tree/4.0.0a1) (2026-04-29)
-
-[Full Changelog](https://github.com/LeMetadatarr/tutubo/compare/4.0.0...4.0.0a1)
 
 
 
