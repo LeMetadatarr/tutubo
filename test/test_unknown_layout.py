@@ -114,13 +114,6 @@ def test_an_unknown_later_page_raises_when_nothing_was_read(reply):
         list(channel(tabs("videos", grid(MORE)), reply).videos)
 
 
-@pytest.mark.parametrize("renderer", [{}, {"continuations": []}])
-def test_a_video_list_without_contents(renderer):
-    page = playlist_page({"playlistVideoListRenderer": renderer})
-    with pytest.raises(ListingError):
-        list(playlist(page).videos)
-
-
 def test_the_thumbnail_of_a_playlist_that_cannot_be_read_is_none(caplog):
     pl = playlist({"alerts": [{"alertRenderer": {"type": "ERROR"}}]})
     assert pl.thumbnail_url is None and len(warnings(caplog)) == 1
@@ -178,3 +171,67 @@ def test_an_unknown_later_search_page_ends_the_results(reply, caplog):
 def test_shorts_are_read_from_the_layout_that_youtube_serves():
     short, = channel(tabs("shorts", grid(SHORT))).shorts
     assert (short.video_id, short.title, short.view_count) == ("sssssssssss", "A short", "1.2M views")
+
+
+SECTIONS = [{}, {"contents": []}, {"contents": [{"itemSectionRenderer": {}}]},
+            {"contents": [{"itemSectionRenderer": {"contents": []}}]}]
+EMPTY_TABS = [{"sectionListRenderer": body} for body in SECTIONS] + [
+    {"richGridRenderer": {}}, {"richGridRenderer": {"contents": []}}]
+EMPTY_PLAYLISTS = EMPTY_TABS[:4] + [
+    {"sectionListRenderer": {"contents": [{"itemSectionRenderer": {"contents": [
+        {"playlistVideoListRenderer": body}]}}]}} for body in ({}, {"contents": []}, {"continuations": []})]
+ALERT = {"alerts": [{"alertRenderer": {"type": "ERROR"}}]}
+
+
+def playlist_of(content):
+    return {"contents": {"twoColumnBrowseResultsRenderer": {"tabs": [{"tabRenderer": {"content": content}}]}}}
+
+
+def searched(body):
+    return {"contents": {"twoColumnSearchResultsRenderer": {"primaryContents": {"sectionListRenderer": body}}}}
+
+
+LISTINGS = {
+    "videos": lambda c, a: list(channel({**tabs("videos", c), **a}).videos),
+    "shorts": lambda c, a: list(channel({**tabs("shorts", c), **a}).shorts),
+    "playlists": lambda c, a: channel({**tabs("playlists", c), **a}).playlist_urls,
+    "podcasts": lambda c, a: list(channel({**tabs("podcasts", c), **a}).podcasts),
+    "playlist": lambda c, a: list(playlist({**playlist_of(c), **a}).videos),
+    "search": lambda c, a: search({**searched(c["sectionListRenderer"]), **a}),
+}
+CASES = [(name, content) for name in LISTINGS
+         for content in (EMPTY_PLAYLISTS if name == "playlist" else EMPTY_TABS[:4] if name == "search" else EMPTY_TABS)]
+
+
+@pytest.mark.parametrize("name, content", CASES)
+def test_a_known_container_without_entries_is_empty(name, content):
+    assert LISTINGS[name](content, {}) == []
+
+
+@pytest.mark.parametrize("name, content", CASES)
+def test_an_empty_page_with_an_error_alert_raises(name, content):
+    with pytest.raises(ListingError):
+        LISTINGS[name](content, ALERT)
+
+
+@pytest.mark.parametrize("name", LISTINGS)
+def test_an_unknown_renderer_in_a_known_container_raises(name):
+    content = {"sectionListRenderer": {"contents": [{"itemSectionRenderer": {"contents": [{"newRenderer": {}}]}}]}}
+    with pytest.raises(ListingError):
+        LISTINGS[name](content, {})
+
+
+@pytest.mark.parametrize("body", SECTIONS)
+def test_a_channel_search_without_entries_is_empty(body):
+    page = {"contents": {"twoColumnBrowseResultsRenderer": {"tabs": [
+        {"expandableTabRenderer": {"content": {"sectionListRenderer": body}}}]}}}
+    ch = channel({})
+    ch._get_data = lambda url: page
+    assert list(ch.search("x")) == []
+
+
+def test_a_search_without_results_is_told_apart_from_a_new_layout():
+    notice = {"backgroundPromoRenderer": {"icon": {"iconType": "EMPTY_SEARCH"}}}
+    assert search(results(notice)) == []
+    with pytest.raises(ListingError):
+        search({"contents": {"aNewLayout": {}}})
