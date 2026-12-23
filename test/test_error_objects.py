@@ -1,7 +1,9 @@
 """Each raised error is complete: the classes and attributes of the error it stands for, and it copies."""
 import copy
+import io
 import json
 import pickle
+import urllib.error
 from http.client import IncompleteRead
 
 import pytest
@@ -258,3 +260,14 @@ def test_a_key_is_not_logged(caplog):
     with caplog.at_level("DEBUG"):
         arr._read_pause("http://127.0.0.1:1", "s3cret\n", "search", 1, [])
     assert "s3cret" not in caplog.text and caplog.text
+
+
+@pytest.mark.parametrize("text, kind", [(BLOCK, errors.Unavailable), ("no", errors.AccessDenied)])
+def test_a_refused_search_without_a_session_reads_the_page(monkeypatch, text, kind):
+    def refuse(request, timeout):
+        raise urllib.error.HTTPError(request.full_url, 403, "Forbidden", {}, io.BytesIO(text.encode()))
+
+    monkeypatch.setattr(_innertube.urllib_request, "urlopen", refuse)
+    with pytest.raises(errors.Unavailable) as err:
+        YoutubeSearch("x").fetch_query()
+    assert type(err.value).__mro__[1] is kind and err.value.status == 403
