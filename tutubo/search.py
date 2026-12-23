@@ -220,9 +220,16 @@ class YoutubeSearch:
 
     def _iterate_and_parse(self, continuation: Optional[str] = None,
                            search_type: SearchType = SearchType.ALL) -> Iterator:
-        for r in self._parse_pages(continuation, search_type):
-            r._session = self._session
-            yield r
+        read = False
+        try:
+            for r in self._parse_pages(continuation, search_type):
+                r._session = self._session
+                read = True
+                yield r
+        except ListingError as exc:  # a later page: keep what came
+            if not read:
+                raise
+            logger.warning("search %r ends early: %s", self.query, exc)
 
     def _parse_pages(self, continuation: Optional[str] = None,
                      search_type: SearchType = SearchType.ALL) -> Iterator:
