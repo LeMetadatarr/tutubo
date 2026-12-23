@@ -4,17 +4,22 @@ from mediavocab.taxonomy import MediaType
 
 from tutubo.classification import Category
 from tutubo.models import (ChannelPreview, PlaylistPreview, RelatedVideoPreview, VideoPreview, YoutubeMixPreview,
-                           short_preview)
+                           lockup_preview, short_preview)
 from tutubo.search import SearchType, YoutubeSearch
 
 
-def results(page, search_type=SearchType.ALL):
-    s = YoutubeSearch("x")
-    # the first page only: the fixture answers no continuation
+def search(page, **kwargs):
+    """A search whose only page is ``page``: the fixtures answer no continuation."""
+    s = YoutubeSearch("x", **kwargs)
     sections = page["contents"]["twoColumnSearchResultsRenderer"]["primaryContents"]["sectionListRenderer"]
     contents = [c for c in sections["contents"] if "itemSectionRenderer" in c]
     s.fetch_query = lambda continuation=None: {"contents": {"twoColumnSearchResultsRenderer": {
         "primaryContents": {"sectionListRenderer": {"contents": contents}}}}}
+    return s
+
+
+def results(page, search_type=SearchType.ALL, **kwargs):
+    s = search(page, **{"shorts": True, "extra_layouts": True, **kwargs})
     return list(s._parse_pages(search_type=search_type))
 
 
@@ -83,3 +88,44 @@ def test_a_short_is_not_a_movie():
                            "overlayMetadata": {"primaryText": {"content": "Alien full movie"}}})
     assert short.classification.media_type == MediaType.SHORT_FILM
     assert short.content_type == Category.SHORT_FILM
+
+
+def key(r):
+    return getattr(r, "video_id", None) or getattr(r, "playlist_id", None) or getattr(r, "channel_id", None) or r.query
+
+
+def test_a_default_search_gives_the_same_first_ten_results(load_fixture):
+    # recorded with the parser that reads none of the other layouts
+    expected = load_fixture("default_first_ten")
+    assert len(expected) == 80
+    got = {name: [key(r) for r in search(load_fixture(name[:-5])).iterate_youtube(max_res=10)]
+           for name in expected}
+    assert got == expected
+
+
+@pytest.mark.parametrize("kwargs, shorts, movies", [
+    ({}, False, False), ({"shorts": True}, True, False), ({"extra_layouts": True}, False, True)])
+def test_each_other_layout_comes_only_when_asked(load_fixture, kwargs, shorts, movies):
+    found = list(search(load_fixture("search_2001_a_space_odyssey_full_film"), **kwargs).iterate_youtube())
+    assert ("KquNk0tcIY4" in [key(r) for r in found]) is shorts
+    assert ("V3Fy4jFqNLw" in [key(r) for r in found]) is movies
+
+
+def test_a_short_is_given_once_and_not_beside_its_video(load_fixture):
+    pages = load_fixture("default_first_ten")
+    given = 0
+    for name in pages:
+        found = results(load_fixture(name[:-5]), extra_layouts=False)
+        shorts = [r.video_id for r in found if isinstance(r, VideoPreview) and r._raw_data.get("isShort")]
+        others = [r.video_id for r in found if isinstance(r, VideoPreview) and not r._raw_data.get("isShort")]
+        assert len(shorts) == len(set(shorts)) and not set(shorts) & set(others), name
+        given += len(shorts)
+    assert given > 100
+
+
+@pytest.mark.parametrize("content_type, content_id", [
+    ("LOCKUP_CONTENT_TYPE_PLAYLIST", "PL1"), ("LOCKUP_CONTENT_TYPE_PODCAST", "PL2"),
+    ("LOCKUP_CONTENT_TYPE_PLAYLIST", "RD1")])
+def test_a_collection_without_a_thumbnail_is_left_out(content_type, content_id):
+    assert lockup_preview({"contentId": content_id, "contentType": content_type,
+                           "metadata": {"lockupMetadataViewModel": {"title": {"content": "t"}}}}) is None
