@@ -12,7 +12,6 @@ import pathlib
 import re
 from http.client import HTTPException
 from typing import Optional
-from http.client import HTTPException
 from urllib import error as urllib_error, parse, request as urllib_request
 
 from tutubo import backoff
