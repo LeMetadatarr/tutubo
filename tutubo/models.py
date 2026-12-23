@@ -12,6 +12,7 @@ from typing import List, Optional
 from tutubo.channel import Video, Channel, Playlist
 from tutubo.classification import Category, classify_category
 from tutubo._utils import parse_duration
+from mediavocab.taxonomy import MediaType
 from mediavocab.text import classify_video, extract_tags
 
 
@@ -337,7 +338,7 @@ class VideoPreview(YoutubePreview):
         the channel page separately.  For channel-tag-boosted classification, iterate via
         ``Channel.videos`` (a ``channel.Video`` object) and call ``classify_video(..., channel_tags=v.channel_tags)``.
         """
-        return classify_video(
+        result = classify_video(
             title=self.title or "",
             description=self.description_snippet,
             length=self.length,
@@ -345,6 +346,10 @@ class VideoPreview(YoutubePreview):
             is_upcoming=self.is_upcoming,
             is_official_artist=self.is_official_artist_channel,
         )
+        # a title can say "full movie", but a Short is at most three minutes
+        if self._raw_data.get("isShort") and result.media_type == MediaType.MOVIE:
+            result.media_type = MediaType.SHORT_FILM
+        return result
 
     @property
     def content_type(self) -> Category:
@@ -444,7 +449,8 @@ def short_preview(short: dict) -> Optional[VideoPreview]:
     title = text.get("primaryText", {}).get("content")
     if not video_id or not title:
         return None
-    return VideoPreview({"videoId": video_id, "title": {"runs": [{"text": title}]}, "ownerText": {"runs": []},
+    return VideoPreview({"videoId": video_id, "isShort": True, "title": {"runs": [{"text": title}]},
+                         "ownerText": {"runs": []},
                          "shortViewCountText": {"simpleText": text.get("secondaryText", {}).get("content", "")}})
 
 
