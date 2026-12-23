@@ -7,7 +7,7 @@ additional network requests).
 """
 from __future__ import annotations
 
-from typing import List
+from typing import List, Optional
 
 from tutubo.channel import Video, Channel, Playlist
 from tutubo.classification import Category, classify_category
@@ -430,6 +430,79 @@ class VideoPreview(YoutubePreview):
             'content_type': self.content_type,
             'tags': self.tags,
         }
+
+
+# ---------------------------------------------------------------------------
+# Results in other layouts, given the fields that the previews read
+# ---------------------------------------------------------------------------
+
+def short_preview(short: dict) -> Optional[VideoPreview]:
+    """A ``shortsLockupViewModel``; it names no uploader and no duration."""
+    video_id = (short.get("onTap", {}).get("innertubeCommand", {})
+                .get("reelWatchEndpoint", {}).get("videoId"))
+    text = short.get("overlayMetadata", {})
+    title = text.get("primaryText", {}).get("content")
+    if not video_id or not title:
+        return None
+    return VideoPreview({"videoId": video_id, "title": {"runs": [{"text": title}]}, "ownerText": {"runs": []},
+                         "shortViewCountText": {"simpleText": text.get("secondaryText", {}).get("content", "")}})
+
+
+def movie_preview(movie: dict) -> Optional[VideoPreview]:
+    """A ``movieRenderer``."""
+    if not movie.get("videoId") or "title" not in movie:
+        return None
+    return VideoPreview({**movie, "ownerText": movie.get("longBylineText", {"runs": []}),
+                         "detailedMetadataSnippets": [{"snippetText": movie.get("descriptionSnippet", {})}]})
+
+
+def lockup_preview(lockup: dict) -> Optional[YoutubePreview]:
+    """A ``lockupViewModel`` of a video, a playlist, a podcast or a mix."""
+    content_id = lockup.get("contentId")
+    meta = lockup.get("metadata", {}).get("lockupMetadataViewModel", {})
+    title = meta.get("title", {}).get("content")
+    if not content_id or not title:
+        return None
+    image = lockup.get("contentImage", {})
+    stacked = image.get("collectionThumbnailViewModel", {}).get("primaryThumbnail", image)
+    thumbnail = stacked.get("thumbnailViewModel", {})
+    sources = thumbnail.get("image", {}).get("sources", [])
+    badges = []  # the duration or live mark of a video, the video count of a playlist
+    for overlay in thumbnail.get("overlays", []):
+        found = (overlay.get("thumbnailBottomOverlayViewModel", {}).get("badges", [])
+                 + overlay.get("thumbnailOverlayBadgeViewModel", {}).get("thumbnailBadges", []))
+        badges.extend(badge.get("thumbnailBadgeViewModel", {}) for badge in found)
+    kind = lockup.get("contentType")
+    if kind in ("LOCKUP_CONTENT_TYPE_PLAYLIST", "LOCKUP_CONTENT_TYPE_PODCAST"):
+        data = {"playlistId": content_id, "title": {"simpleText": title}}
+        if content_id.startswith("RD"):
+            return YoutubeMixPreview({**data, "thumbnail": {"thumbnails": sources}})
+        numbers = (badge.get("text", "").partition(" ")[0].replace(",", "") for badge in badges)
+        count = next((int(n) for n in numbers if n.isdigit()), 0)
+        return PlaylistPreview({**data, "videoCount": count, "thumbnails": [{"thumbnails": sources[-1:]}]})
+    if kind != "LOCKUP_CONTENT_TYPE_VIDEO":
+        return None
+    data = {"videoId": content_id, "title": {"runs": [{"text": title}]}, "ownerText": {"runs": []}}
+    for row in meta.get("metadata", {}).get("contentMetadataViewModel", {}).get("metadataRows", []):
+        for part in row.get("metadataParts", []):
+            text = part.get("text", {}).get("content", "")
+            runs = part.get("text", {}).get("commandRuns", [])
+            command = runs[0].get("onTap", {}).get("innertubeCommand", {}) if runs else {}
+            if "browseEndpoint" in command:
+                data["ownerText"] = {"runs": [{"text": text, "navigationEndpoint": command}]}
+            elif text.endswith(("views", "view", "watching")):
+                data["shortViewCountText"] = {"simpleText": text}
+            elif text.endswith("ago"):
+                data["publishedTimeText"] = {"simpleText": text}
+    for badge in badges:
+        text = badge.get("text", "")
+        if badge.get("badgeStyle") == "THUMBNAIL_OVERLAY_BADGE_STYLE_LIVE":
+            data["badges"] = [{"metadataBadgeRenderer": {"label": "LIVE"}}]
+        elif text in ("UPCOMING", "PREMIERE"):
+            data["badges"] = [{"metadataBadgeRenderer": {"label": text.capitalize()}}]
+        elif parse_duration(text) is not None:
+            data["lengthText"] = {"simpleText": text}
+    return VideoPreview(data)
 
 
 class RelatedVideoPreview(VideoPreview):

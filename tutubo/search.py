@@ -18,6 +18,7 @@ from tutubo.channel import Channel, Video, Playlist
 from tutubo.models import (
     VideoPreview, RelatedVideoPreview, ChannelPreview,
     PlaylistPreview, YoutubeMixPreview, RelatedSearch,
+    lockup_preview, movie_preview, short_preview,
 )
 from tutubo.ytmus import (
     MusicTrack, MusicVideo, MusicAlbum, MusicPlaylist, MusicArtist,
@@ -32,7 +33,26 @@ _KNOWN_RESULTS = frozenset((
     "videoRenderer", "lockupViewModel", "shelfRenderer", "radioRenderer", "playlistRenderer", "channelRenderer",
     "horizontalCardListRenderer", "didYouMeanRenderer", "backgroundPromoRenderer", "messageRenderer",
     "searchPyvRenderer", "movieRenderer", "gridShelfViewModel", "reelShelfRenderer", "adSlotRenderer",
-    "showingResultsForRenderer", "includingResultsForRenderer"))
+    "showingResultsForRenderer", "includingResultsForRenderer", "officialCardViewModel"))
+
+
+def _other_layouts(entry: dict) -> Iterator:
+    """The previews of a result that is a view model or a movie, or holds them."""
+    if "lockupViewModel" in entry:
+        yield lockup_preview(entry["lockupViewModel"])
+    elif "movieRenderer" in entry:
+        yield movie_preview(entry["movieRenderer"])
+    elif "gridShelfViewModel" in entry:
+        for item in entry["gridShelfViewModel"].get("contents", []):
+            yield short_preview(item.get("shortsLockupViewModel", {}))
+    else:
+        shelves = [content.get("horizontalShelfViewModel", {})
+                   for content in entry.get("officialCardViewModel", {}).get("contents", [])]
+        shelves.append(entry.get("shelfRenderer", {}).get("content", {}).get("horizontalListRenderer", {}))
+        for shelf in shelves:
+            for item in shelf.get("items", []):
+                if "lockupViewModel" in item:
+                    yield lockup_preview(item["lockupViewModel"])
 
 
 class SearchType(enum.IntEnum):
@@ -46,6 +66,11 @@ class SearchType(enum.IntEnum):
     YOUTUBE_MIX = enum.auto()
     RELATED_QUERIES = enum.auto()
     ALL = enum.auto()
+
+
+_OTHER_LAYOUT_KEYS = frozenset(("lockupViewModel", "movieRenderer", "gridShelfViewModel", "officialCardViewModel"))
+_SEARCH_TYPES = {VideoPreview: SearchType.VIDEOS, PlaylistPreview: SearchType.PLAYLISTS,
+                 YoutubeMixPreview: SearchType.YOUTUBE_MIX}
 
 
 class YoutubeSearch:
@@ -269,7 +294,16 @@ class YoutubeSearch:
         if item_renderer:
             raw_video_list = item_renderer['contents']
             for video_details in raw_video_list:
+                for preview in _other_layouts(video_details):
+                    if preview is None:
+                        logger.debug("skipped a result of another layout: %s", list(video_details))
+                    elif search_type in (SearchType.ALL, SearchType.YOUTUBE, _SEARCH_TYPES[type(preview)]):
+                        yield preview
+
                 if video_details.get('searchPyvRenderer', {}).get('ads'):
+                    continue
+
+                elif _OTHER_LAYOUT_KEYS & video_details.keys():
                     continue
 
                 elif 'shelfRenderer' in video_details and \
