@@ -268,8 +268,10 @@ class TestPodcasts:
     def test_lex_fridman_videos_are_podcasts_by_title(self, patch_innertube):
         vs = videos("lex fridman podcast")
         pods = [v for v in vs if v.content_type == ContentType.PODCAST]
-        assert pods
-        assert all("podcast" in f"{v.title} {v.description_snippet}".lower() for v in pods)
+        # the nine videos among the first ten results, each an episode by its title
+        assert [v.video_id for v in pods] == [
+            "iKx3gAODybU", "vif8NQcjVf0", "H9rF1CSSh-w", "cp1lprZUQcE", "5MQq4n2QrNw",
+            "DyoVVSggPjY", "Z-FRe5AKmCU", "_bBRVNkAfkQ", "YFjfBk8HI5o"]
 
 
 # ===========================================================================
