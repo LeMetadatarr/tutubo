@@ -230,7 +230,7 @@ v.as_dict         # dict
 
 `Video.content_type` calls `classify_video()` with `channel_tags=self.channel_tags`. Because `channel_tags` are populated at construction time from `Channel.keywords`, even a video with a plain title can receive a specific content type when the channel itself carries strong tags.
 
-Example: a video titled "Episode 42" on a channel tagged `["podcast", "interview"]` classifies as `ContentType.VIDEO` (no title keyword match), but a live stream on the same channel classifies as `ContentType.LIVE_NEWS` if the channel also carries a `"news"` tag.
+Example: a video titled "Episode 42" on a channel tagged `["podcast", "interview"]` classifies as `ContentType.PODCAST`.
 
 ```python
 c = Channel("https://www.youtube.com/@BBCNews")
@@ -323,7 +323,7 @@ pod.get()           # returns a Playlist
 count = int(pod.episode_count.split()[0]) if pod.episode_count else 0
 ```
 
-tutubo does not set the `is_podcast=True` flag automatically for episodes obtained through `Channel.podcasts`. To classify podcast episodes as `ContentType.PODCAST`, pass `is_podcast=True` explicitly when you call `classify_video()` yourself. Videos found in search results or channel `/videos` tabs are never auto-classified as PODCAST, regardless of their title.
+tutubo does not set the `is_podcast=True` flag automatically for episodes obtained through `Channel.podcasts`. To classify podcast episodes as `ContentType.PODCAST`, pass `is_podcast=True` explicitly when you call `classify_video()` yourself. A video found in search results or in a channel `/videos` tab is classified as PODCAST when its title or description says podcast.
 
 ---
 

@@ -265,10 +265,11 @@ class TestPodcasts:
         if lex:
             assert lex.is_verified is True
 
-    def test_lex_fridman_videos_are_podcasts_by_title(self, patch_innertube):
+    def test_lex_fridman_videos_are_podcasts(self, patch_innertube):
         vs = videos("lex fridman podcast")
         pods = [v for v in vs if v.content_type == ContentType.PODCAST]
-        # the nine videos among the first ten results, each an episode by its title
+        # nine videos among the first ten results: eight are episodes by their title,
+        # and only the description of 5MQq4n2QrNw names the podcast
         assert [v.video_id for v in pods] == [
             "iKx3gAODybU", "vif8NQcjVf0", "H9rF1CSSh-w", "cp1lprZUQcE", "5MQq4n2QrNw",
             "DyoVVSggPjY", "Z-FRe5AKmCU", "_bBRVNkAfkQ", "YFjfBk8HI5o"]
