@@ -144,3 +144,8 @@ def test_a_class_without_a_time_limit_still_works(monkeypatch):
     list(search_yt("y"))
     assert Old.made == ["p", "c", "q", "https://www.youtube.com/playlist?list=P",
                         "https://www.youtube.com/playlist?list=L", "y"]
+
+
+@pytest.mark.parametrize("cls", [Channel, Playlist, YoutubeSearch])
+def test_an_object_built_without_the_constructor_has_the_default_limit(cls):
+    assert cls.__new__(cls)._timeout == 30
