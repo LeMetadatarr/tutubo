@@ -8,7 +8,7 @@
 
 `YoutubeSearch(query, timeout=5)` sets the limit in seconds of each request. The default is 30. The objects that its results give get the same value.
 
-A search raises `ListingError` for a reply in which the parser knows nothing. A result that it does not read is skipped, and the debug log names it. A search without a match gives nothing.
+A search raises `ListingError` for a reply in which the parser knows nothing. A result that it does not read is skipped, and the debug log names it. A search without a match gives nothing. A later page that cannot be parsed, after results came, ends the search with a warning.
 
 ## Constructing a search
 
