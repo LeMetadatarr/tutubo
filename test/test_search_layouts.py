@@ -129,3 +129,22 @@ def test_a_short_is_given_once_and_not_beside_its_video(load_fixture):
 def test_a_collection_without_a_thumbnail_is_left_out(content_type, content_id):
     assert lockup_preview({"contentId": content_id, "contentType": content_type,
                            "metadata": {"lockupMetadataViewModel": {"title": {"content": "t"}}}}) is None
+
+
+@pytest.mark.parametrize("kwargs, layout", [
+    ({"extra_layouts": False, "shorts": True}, "movieRenderer"),
+    ({"extra_layouts": True, "shorts": False}, "gridShelfViewModel")])
+def test_a_layout_that_was_not_asked_for_is_named_in_the_debug_log(load_fixture, caplog, kwargs, layout):
+    with caplog.at_level("DEBUG", logger="tutubo.search"):
+        results(load_fixture("search_2001_a_space_odyssey_full_film"), **kwargs)
+    assert f"skipped a result of another layout: ['{layout}'" in caplog.text
+
+
+def test_no_video_of_another_layout_is_given_twice(load_fixture):
+    found = [key(r) for r in results(load_fixture("search_official_card"))]
+    assert found.count("mw3kSNIxjqo") == 1
+    for name in load_fixture("default_first_ten"):
+        videos = [r for r in results(load_fixture(name[:-5]), shorts=False) if type(r) is VideoPreview]
+        plain = [key(r) for r in results(load_fixture(name[:-5]), shorts=False, extra_layouts=False)
+                 if type(r) is VideoPreview]
+        assert len(videos) - len({key(r) for r in videos}) == len(plain) - len(set(plain)), name
