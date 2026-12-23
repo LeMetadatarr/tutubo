@@ -15,7 +15,7 @@ from urllib.parse import quote_plus
 from tutubo._utils import (channel_name, initial_data, get_ytcfg, page_info, DeferredGeneratorList,
                           duration_from_item, title_from_item, ListingError)
 from tutubo import backoff
-from tutubo.errors import HTTP_ERRORS, REQUEST_ERRORS, Unavailable, also, carried, json_of, refused
+from tutubo.errors import HTTP_ERRORS, CALLER_ERRORS, REQUEST_ERRORS, Unavailable, also, carried, json_of, refused, status_of
 from tutubo.transport import default_session, make_session
 
 logger = logging.getLogger(__name__)
@@ -90,13 +90,20 @@ def _request(what: str, send, *, item: bool = False):
     backoff.check("listing")
     try:
         resp = send()
+    except CALLER_ERRORS:
+        raise
     except REQUEST_ERRORS + (RuntimeError,) as exc:  # RuntimeError: a challenge that the transport cannot pass
+        status = status_of(exc)
+        if status:  # a raise_for_status hook of the session
+            reply = exc.response
+            raise refused(what, status, getattr(reply, "headers", None), getattr(reply, "text", ""),
+                          type(exc), item=item, response=reply, original=exc) from exc
         raise carried(Unavailable, exc, f"{what}: {exc}") from exc
     try:
         backoff.after("listing", resp)
     except HTTP_ERRORS as exc:
         raise refused(what, getattr(resp, "status_code", None), getattr(resp, "headers", None),
-                      getattr(resp, "text", ""), type(exc), item=item, response=resp) from exc
+                      getattr(resp, "text", ""), type(exc), item=item, response=resp, original=exc) from exc
     return resp
 #: what a page of channel search results can hold; a message says "no match"
 _SEARCH_ENTRIES = frozenset(("videoRenderer", "reelItemRenderer", "shortsLockupViewModel", "lockupViewModel",
@@ -870,6 +877,8 @@ class Channel:
                 videos, continuation = self._search_items(
                     page["onResponseReceivedActions"][0]["appendContinuationItemsAction"]["continuationItems"],
                     tags)
+        except CALLER_ERRORS:
+            raise
         except Unavailable as exc:
             if not isinstance(exc, ValueError):
                 raise
