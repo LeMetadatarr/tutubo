@@ -57,7 +57,7 @@ Category.MOVIE.value        # "movie"
 | `ANIME` | `"anime"` | Anime episode or series | "One Piece Episode 1 - Full English Sub" |
 | `TV_EPISODE` | `"tv_episode"` | Scripted TV series episode | "Breaking Bad S01E01 Full Episode" |
 | `AUDIOBOOK` | `"audiobook"` | Audiobook, audio drama, or radio play: spoken audio without video (single-narrator readings and full-cast productions) | "1984 George Orwell Full Audiobook Narrated by" |
-| `PODCAST` | `"podcast"` | Podcast episode, publisher-defined only, never inferred from title | (see PODCAST note below) |
+| `PODCAST` | `"podcast"` | Podcast episode: publisher data, a `"podcast"` channel tag, or a title or description that says podcast | (see PODCAST note below) |
 | `STAND_UP` | `"stand_up"` | Stand-up comedy special or comedy show | "Dave Chappelle - The Closer Comedy Special" |
 | `INTERVIEW` | `"interview"` | Dedicated one-on-one or panel interview | "Elon Musk in conversation with Lex Fridman" |
 | `LECTURE` | `"lecture"` | Academic lecture, TED Talk, Masterclass, or open course | "Richard Feynman - Lecture on Quantum Mechanics" |
@@ -146,7 +146,7 @@ Collapse order:
 
 ## PODCAST classification
 
-`Category.PODCAST` should come from publisher-defined data, not title keywords: passing `is_podcast=True` to `classify_video()` (or a `"podcast"` channel tag) is the reliable path. The correct source for `is_podcast=True` is `Channel.podcasts`, which reads from the YouTube Podcasts tab — a tab that appears only when the channel owner has explicitly created podcast shows.
+A title or description that says podcast gives `Category.PODCAST` (confidence 0.7), except for a live stream, for anime, and for a text that also names a film. Publisher data is the reliable path: pass `is_podcast=True` to `classify_video()`, or a `"podcast"` channel tag. The source for `is_podcast=True` is `Channel.podcasts`, which reads the YouTube Podcasts tab. That tab appears only when the channel owner has made podcast shows.
 
 ```python
 from mediavocab.text import classify_video

@@ -225,7 +225,7 @@ The typed convenience methods below are all thin wrappers around `iterate_by_con
 | `iterate_tv_episodes(max_res=-1)` | `TV_EPISODE` | |
 | `iterate_audiobooks(max_res=-1)` | `AUDIOBOOK` | |
 | `iterate_audio_dramas(max_res=-1)` | `AUDIOBOOK` | Filters for `AUDIOBOOK` (full-cast productions classify as audiobook) |
-| `iterate_podcasts(max_res=-1)` | `PODCAST` | Classification requires `is_podcast=True`. Title keywords alone never produce PODCAST |
+| `iterate_podcasts(max_res=-1)` | `PODCAST` | A title or description that says podcast. A search has no publisher data on podcasts |
 | `iterate_stand_up(max_res=-1)` | `STAND_UP` | |
 | `iterate_interviews(max_res=-1)` | `INTERVIEW` | |
 | `iterate_lectures(max_res=-1)` | `LECTURE` | |

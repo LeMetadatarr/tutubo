@@ -319,7 +319,7 @@ pod.get()           # returns a Playlist
 count = int(pod.episode_count.split()[0]) if pod.episode_count else 0
 ```
 
-tutubo does not set the `is_podcast=True` flag automatically for episodes obtained through `Channel.podcasts`. To classify podcast episodes as `ContentType.PODCAST`, pass `is_podcast=True` explicitly when you call `classify_video()` yourself. Videos found in search results or channel `/videos` tabs are never auto-classified as PODCAST, regardless of their title.
+tutubo does not set the `is_podcast=True` flag automatically for episodes obtained through `Channel.podcasts`. To classify podcast episodes as `ContentType.PODCAST`, pass `is_podcast=True` explicitly when you call `classify_video()` yourself. A video found in search results or in a channel `/videos` tab is classified as PODCAST when its title or description says podcast.
 
 ---
 
