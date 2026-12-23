@@ -226,3 +226,16 @@ def test_a_search_without_results_is_told_apart_from_a_new_layout():
     assert search(results(notice)) == []
     with pytest.raises(ListingError):
         search({"contents": {"aNewLayout": {}}})
+
+
+NO_ITEMS = {"onResponseReceivedActions": [{"appendContinuationItemsAction": {}}]}
+
+
+def test_a_later_page_without_the_item_key_is_empty(caplog):
+    page = tabs("videos", grid({"richItemRenderer": {"content": video("a")}}, MORE))
+    assert ids(channel(page, NO_ITEMS).videos) == ["a"]
+    assert ids(playlist(playlist_page({"playlistVideoListRenderer": {"contents": [
+        {"playlistVideoRenderer": video("b")}, MORE]}}), NO_ITEMS).videos) == ["b"]
+    later = {"onResponseReceivedCommands": NO_ITEMS["onResponseReceivedActions"]}
+    assert search(results(found("c"), more=True), later) == ["c"]
+    assert warnings(caplog) == []
