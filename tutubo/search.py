@@ -175,13 +175,14 @@ class YoutubeSearch:
 
     def __init__(self, query: str, preview: bool = True, thumbnail_url: str = "",
                  session: Optional[object] = None,
-                 family: Optional[str] = None) -> None:
+                 family: Optional[str] = None, timeout: float = 30) -> None:
         """``session`` or ``family`` ("ipv4" / "ipv6") route the search and the
         objects its results upgrade to through that session; with neither (and
         no module default family) searches use stdlib ``urllib``."""
         if session is None and resolve_family(family) is not None:
             session = make_session(family)
         self._session = session
+        self._timeout = timeout
         self.query: str = query
         self.preview: bool = preview
         self.thumbnail_url: str = thumbnail_url
@@ -189,8 +190,12 @@ class YoutubeSearch:
 
     def fetch_query(self, continuation: Optional[str] = None) -> dict:
         """Run the search (or fetch the next page) and return the raw response."""
-        result = _innertube_search(self.query, continuation, session=self._session) \
-            if self._session is not None else _innertube_search(self.query, continuation)
+        kwargs = {}
+        if self._session is not None:
+            kwargs["session"] = self._session
+        if self._timeout != 30:
+            kwargs["timeout"] = self._timeout
+        result = _innertube_search(self.query, continuation, **kwargs)
         if not self._initial_results:
             self._initial_results = result
         return result
@@ -221,7 +226,7 @@ class YoutubeSearch:
     def _iterate_and_parse(self, continuation: Optional[str] = None,
                            search_type: SearchType = SearchType.ALL) -> Iterator:
         for r in self._parse_pages(continuation, search_type):
-            r._session = self._session
+            r._session, r._timeout = self._session, self._timeout
             yield r
 
     def _parse_pages(self, continuation: Optional[str] = None,

@@ -237,7 +237,8 @@ class Playlist:
     """A YouTube playlist — fetches video URLs from the playlist page."""
 
     def __init__(self, url: str, session: Optional[object] = None,
-                 family: Optional[str] = None) -> None:
+                 family: Optional[str] = None,
+                 timeout: float = 30) -> None:
         from urllib.parse import urlparse, parse_qs
         parsed = urlparse(url)
         ids = parse_qs(parsed.query).get("list", [])
@@ -251,6 +252,7 @@ class Playlist:
         self._title: Optional[str] = None
         self._thumbnail_url: Optional[str] = None
         self._session = session if session is not None else _new_session(family)
+        self._timeout = timeout
 
     @property
     def playlist_id(self) -> str:
@@ -268,7 +270,7 @@ class Playlist:
                 self.playlist_url,
                 headers={**_YT_HEADERS, "Accept-Language": "en-US,en;q=0.9"},
                 cookies=_YT_COOKIES,
-                timeout=30,
+                timeout=self._timeout,
             ), item=True)
             self._page_info, self._html = page_info(resp, self.playlist_url), resp.text
         return self._html
@@ -389,7 +391,7 @@ class Playlist:
         return _request("playlist continuation", lambda: self._session.post(url, json={
             "continuation": token,
             "context": _BROWSE_CONTEXT,
-        }, timeout=30)).text
+        }, timeout=self._timeout)).text
 
     def _entry_generator(self) -> Iterable[Tuple[str, Optional[int], Optional[str]]]:
         entries, continuation = self._extract_entries(json.dumps(self.data))
@@ -428,6 +430,7 @@ class PodcastPreview:
         self.thumbnail_url: str = thumbnail_url
         # session of the Channel that produced this card; get() reuses it
         self._session: Optional[object] = None
+        self._timeout: float = 30
 
     @property
     def playlist_url(self) -> str:
@@ -435,7 +438,7 @@ class PodcastPreview:
 
     def get(self) -> "Playlist":
         """Return a full ``Playlist`` for this podcast's episode list."""
-        return Playlist(self.playlist_url, session=self._session)
+        return Playlist(self.playlist_url, session=self._session, timeout=self._timeout)
 
     @property
     def as_dict(self) -> dict:
@@ -457,7 +460,8 @@ class Channel:
 
     def __init__(self, url: str, language: str = "en-US,en;q=0.9",
                  session: Optional[object] = None,
-                 family: Optional[str] = None) -> None:
+                 family: Optional[str] = None,
+                 timeout: float = 30) -> None:
         self._channel_uri = channel_name(url)
         self.language = language
         self.channel_url = f"https://www.youtube.com{self._channel_uri}"
@@ -473,6 +477,7 @@ class Channel:
         self._ytcfg: Optional[dict] = None
         self._visitor_data: Optional[str] = None
         self._session = session if session is not None else _new_session(family)
+        self._timeout = timeout
 
     def _get_html(self, url: str) -> str:
         """Fetch ``url`` (memoised per-instance) with consent cookies set."""
@@ -481,7 +486,7 @@ class Channel:
                 url,
                 headers={**_YT_HEADERS, "Accept-Language": self.language},
                 cookies=_YT_COOKIES,
-                timeout=30,
+                timeout=self._timeout,
             ), item=True)
             self._page_infos[url], self._html_cache[url] = page_info(resp, url), resp.text
         return self._html_cache[url]
@@ -607,7 +612,7 @@ class Channel:
             "continuation": token,
             "context": _browse_context(self.language),
             **({"visitorData": self._visitor_data} if self._visitor_data else {}),
-        }, timeout=30))
+        }, timeout=self._timeout))
         return resp.text
 
     # ------------------------------------------------------------------
@@ -992,7 +997,7 @@ class Channel:
         ids, _ = self._extract_playlist_ids(data)
         for pid in ids:
             yield Playlist(f"https://www.youtube.com/playlist?list={pid}",
-                           session=self._session)
+                           session=self._session, timeout=self._timeout)
 
     @property
     def playlist_urls(self) -> List[str]:
@@ -1073,7 +1078,7 @@ class Channel:
                 pod = self._parse_podcast_item(lvm) if lvm else None
                 known = known or bool(pod) or bool(_KNOWN_ITEMS & item.keys())
                 if pod:
-                    pod._session = self._session
+                    pod._session, pod._timeout = self._session, self._timeout
                     yield pod
                 else:
                     logger.debug("skipped a podcasts item: %s", list(item))

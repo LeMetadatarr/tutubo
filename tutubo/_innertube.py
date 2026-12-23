@@ -46,7 +46,7 @@ _HEADERS = {
 }
 
 
-def _post(endpoint: str, params: dict, body: dict, session: Optional[object] = None) -> dict:
+def _post(endpoint: str, params: dict, body: dict, session: Optional[object] = None, timeout: float = 30) -> dict:
     """POST to a YouTube innertube endpoint and return the parsed JSON response.
 
     Without ``session`` this uses stdlib ``urllib.request`` directly, so
@@ -60,7 +60,7 @@ def _post(endpoint: str, params: dict, body: dict, session: Optional[object] = N
     if session is not None:
         resp = None
         try:
-            resp = session.post(url, data=data, headers=_HEADERS, timeout=30)
+            resp = session.post(url, data=data, headers=_HEADERS, timeout=timeout)
             resp.raise_for_status()
             result = resp.json()
         except HTTP_ERRORS as e:
@@ -77,7 +77,7 @@ def _post(endpoint: str, params: dict, body: dict, session: Optional[object] = N
     else:
         req = urllib_request.Request(url, data=data, headers=_HEADERS, method="POST")
         try:
-            with urllib_request.urlopen(req, timeout=30) as resp:
+            with urllib_request.urlopen(req, timeout=timeout) as resp:
                 body_read = resp.read()
         except urllib_error.HTTPError as e:
             backoff.failed("search", f"HTTP {e.code}")
@@ -97,7 +97,7 @@ def _post(endpoint: str, params: dict, body: dict, session: Optional[object] = N
 
 
 def search(query: str, continuation: Optional[str] = None,
-           session: Optional[object] = None) -> dict:
+           session: Optional[object] = None, timeout: float = 30) -> dict:
     """Call the innertube search endpoint and return the raw JSON."""
     params = {"key": _API_KEY, "contentCheckOk": True, "racyCheckOk": True}
     body: dict = {"context": _CONTEXT}
@@ -106,6 +106,9 @@ def search(query: str, continuation: Optional[str] = None,
     else:
         body["query"] = query
         params["query"] = query
+    kwargs: dict = {}
     if session is not None:
-        return _post("search", params, body, session=session)
-    return _post("search", params, body)
+        kwargs["session"] = session
+    if timeout != 30:
+        kwargs["timeout"] = timeout
+    return _post("search", params, body, **kwargs)
