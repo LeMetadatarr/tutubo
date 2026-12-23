@@ -1,5 +1,13 @@
 # Changelog
 
+## [5.0.11a1](https://github.com/LeMetadatarr/tutubo/tree/5.0.11a1) (2026-12-23)
+
+[Full Changelog](https://github.com/LeMetadatarr/tutubo/compare/5.0.10a1...5.0.11a1)
+
+**Merged pull requests:**
+
+- fix: name the yt-dlp install command for pip users too [\#114](https://github.com/LeMetadatarr/tutubo/pull/114) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [5.0.10a1](https://github.com/LeMetadatarr/tutubo/tree/5.0.10a1) (2026-12-23)
 
 [Full Changelog](https://github.com/LeMetadatarr/tutubo/compare/5.0.9a1...5.0.10a1)
@@ -283,19 +291,19 @@
 
 ## [4.1.0a1](https://github.com/LeMetadatarr/tutubo/tree/4.1.0a1) (2026-04-30)
 
-[Full Changelog](https://github.com/LeMetadatarr/tutubo/compare/4.0.0a1...4.1.0a1)
+[Full Changelog](https://github.com/LeMetadatarr/tutubo/compare/4.0.0...4.1.0a1)
 
 **Merged pull requests:**
 
 - feat: surface canonical YouTube IDs \(channelId, browseId\) in search results [\#31](https://github.com/LeMetadatarr/tutubo/pull/31) ([JarbasAl](https://github.com/JarbasAl))
 
-## [4.0.0a1](https://github.com/LeMetadatarr/tutubo/tree/4.0.0a1) (2026-04-29)
-
-[Full Changelog](https://github.com/LeMetadatarr/tutubo/compare/4.0.0...4.0.0a1)
-
 ## [4.0.0](https://github.com/LeMetadatarr/tutubo/tree/4.0.0) (2026-04-29)
 
-[Full Changelog](https://github.com/LeMetadatarr/tutubo/compare/2.0.4a1...4.0.0)
+[Full Changelog](https://github.com/LeMetadatarr/tutubo/compare/4.0.0a1...4.0.0)
+
+## [4.0.0a1](https://github.com/LeMetadatarr/tutubo/tree/4.0.0a1) (2026-04-29)
+
+[Full Changelog](https://github.com/LeMetadatarr/tutubo/compare/2.0.4a1...4.0.0a1)
 
 **Breaking changes:**
 
