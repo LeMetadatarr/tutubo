@@ -1,5 +1,13 @@
 # Changelog
 
+## [5.0.8a1](https://github.com/LeMetadatarr/tutubo/tree/5.0.8a1) (2026-12-23)
+
+[Full Changelog](https://github.com/LeMetadatarr/tutubo/compare/5.0.7a1...5.0.8a1)
+
+**Merged pull requests:**
+
+- fix: tell the user to install with uv and the prerelease flag [\#107](https://github.com/LeMetadatarr/tutubo/pull/107) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [5.0.7a1](https://github.com/LeMetadatarr/tutubo/tree/5.0.7a1) (2026-12-23)
 
 [Full Changelog](https://github.com/LeMetadatarr/tutubo/compare/5.0.6a1...5.0.7a1)
