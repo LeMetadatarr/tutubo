@@ -5,11 +5,13 @@ A YouTube and YouTube Music metadata library. It searches videos, channels, play
 ## Install
 
 ```bash
-pip install tutubo
+uv venv
+source .venv/bin/activate
+uv pip install --prerelease=allow tutubo
 # Downloading requires yt-dlp (optional):
-pip install yt-dlp
+uv pip install yt-dlp
 # Stealth transport: browser-fingerprinted TLS via curl_cffi (optional)
-pip install tutubo[stealth]
+uv pip install --prerelease=allow tutubo[stealth]
 ```
 
 ## 30-second quickstart

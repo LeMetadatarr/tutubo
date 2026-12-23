@@ -3,7 +3,8 @@
 tutubo registers itself with apps built on arrkit as an indexer and as a download client, both named `tutubo`. Install tutubo and yt-dlp next to the app and enable the plugin in the app's settings:
 
 ```bash
-pip install tutubo yt-dlp
+uv pip install --prerelease=allow tutubo
+uv pip install yt-dlp
 ```
 
 The app lists the plugin and builds instances from its settings pages.

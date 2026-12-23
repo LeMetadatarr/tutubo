@@ -8,7 +8,7 @@ For a speech corpus, use [`python -m tutubo.fetch`](fetch.md) instead: `audio_on
 ## Install
 
 ```bash
-pip install yt-dlp
+uv pip install yt-dlp
 ```
 
 ## Quick usage
