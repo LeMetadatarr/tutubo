@@ -100,8 +100,8 @@ def _parse_object(html: str, start: int) -> Any:
             raise _HTMLParseError("Could not parse object") from exc
 
 
-def initial_data(html: str) -> dict:
-    """Extract ``ytInitialData`` from a YouTube page."""
+def initial_data(html: str, url: str = "") -> dict:
+    """Extract ``ytInitialData`` from the YouTube page at ``url``."""
     for pattern in (r"window\[['\"]ytInitialData['\"]\]\s*=\s*", r"ytInitialData\s*=\s*"):
         m = re.search(pattern, html)
         if m:
@@ -109,7 +109,9 @@ def initial_data(html: str) -> dict:
                 return _parse_object(html, m.end())
             except _HTMLParseError:
                 continue
-    raise _HTMLParseError("ytInitialData not found in page HTML")
+    title = re.search(r"<title>(.*?)</title>", html, re.DOTALL)
+    raise _HTMLParseError(f"ytInitialData not found in page HTML {url} "
+                          f"(title {title.group(1).strip()[:100] if title else None!r})")
 
 
 def get_ytcfg(html: str) -> dict:

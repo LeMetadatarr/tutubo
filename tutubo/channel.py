@@ -220,7 +220,7 @@ class Playlist:
     def data(self) -> dict:
         """Parsed ``ytInitialData`` blob from the playlist page."""
         if not self._initial_data:
-            self._initial_data = initial_data(self.html)
+            self._initial_data = initial_data(self.html, self.playlist_url)
         return self._initial_data
 
     @property
@@ -427,7 +427,7 @@ class Channel:
     def _get_data(self, url: str) -> dict:
         """Return parsed ``ytInitialData`` for ``url``, fetched and cached on demand."""
         if url not in self._initial_data_cache:
-            self._initial_data_cache[url] = initial_data(self._get_html(url))
+            self._initial_data_cache[url] = initial_data(self._get_html(url), url)
         return self._initial_data_cache[url]
 
     @property
