@@ -1,5 +1,13 @@
 # Changelog
 
+## [5.0.6a1](https://github.com/LeMetadatarr/tutubo/tree/5.0.6a1) (2026-12-23)
+
+[Full Changelog](https://github.com/LeMetadatarr/tutubo/compare/5.0.5a3...5.0.6a1)
+
+**Merged pull requests:**
+
+- fix: read the view models and movies of a search [\#91](https://github.com/LeMetadatarr/tutubo/pull/91) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [5.0.5a3](https://github.com/LeMetadatarr/tutubo/tree/5.0.5a3) (2026-12-23)
 
 [Full Changelog](https://github.com/LeMetadatarr/tutubo/compare/5.0.5a2...5.0.5a3)
