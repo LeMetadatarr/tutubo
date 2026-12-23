@@ -96,8 +96,9 @@ def _browse_tabs(data: dict) -> List[dict]:
 
 def _continuation_items(data: dict) -> list:
     try:
-        return data["onResponseReceivedActions"][0]["appendContinuationItemsAction"]["continuationItems"]
-    except (KeyError, IndexError, TypeError) as exc:
+        action = data["onResponseReceivedActions"][0]["appendContinuationItemsAction"]
+        return action.get("continuationItems", [])
+    except (AttributeError, KeyError, IndexError, TypeError) as exc:
         raise ListingError("a continuation reply holds no items") from exc
 
 

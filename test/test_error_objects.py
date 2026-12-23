@@ -1,5 +1,6 @@
 """Each raised error is complete: the classes and attributes of the error it stands for, and it copies."""
 import copy
+import http.client
 import io
 import json
 import pickle
@@ -271,3 +272,19 @@ def test_a_refused_search_without_a_session_reads_the_page(monkeypatch, text, ki
     with pytest.raises(errors.Unavailable) as err:
         YoutubeSearch("x").fetch_query()
     assert type(err.value).__mro__[1] is kind and err.value.status == 403
+
+
+@pytest.mark.parametrize("broken", [http.client.IncompleteRead(b""), TimeoutError(), ConnectionResetError()],
+                         ids=lambda e: type(e).__name__)
+def test_a_refused_search_with_a_body_that_breaks_keeps_its_class(monkeypatch, broken):
+    class Body(io.BytesIO):
+        def read(self, *args):
+            raise broken
+
+    def refuse(request, timeout):
+        raise urllib.error.HTTPError(request.full_url, 403, "Forbidden", {}, Body())
+
+    monkeypatch.setattr(_innertube.urllib_request, "urlopen", refuse)
+    with pytest.raises(errors.AccessDenied) as err:
+        YoutubeSearch("x").fetch_query()
+    assert err.value.status == 403
