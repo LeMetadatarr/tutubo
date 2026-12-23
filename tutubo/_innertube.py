@@ -66,7 +66,10 @@ def _post(endpoint: str, params: dict, body: dict, session: Optional[object] = N
         except HTTP_ERRORS as e:
             reply = getattr(e, "response", None)
             code = getattr(reply, "status_code", None)
-            backoff.failed("search", f"HTTP {code or 'error'}")
+            if not code or code < 400:  # the transfer failed: no status, or a cut reply
+                backoff.failed("search", "network error")
+                raise also(Unavailable, RuntimeError)(f"Network error calling YouTube API: {e}") from e
+            backoff.failed("search", f"HTTP {code}")
             raise refused(what, code,
                           getattr(reply, "headers", None), getattr(reply, "text", ""), RuntimeError) from e
         except REQUEST_ERRORS + (ValueError, RuntimeError) as e:

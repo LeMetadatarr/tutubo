@@ -109,7 +109,7 @@ def not_json(what: str, error: json.JSONDecodeError, text: str, *bases: type) ->
 
 def _retry_after(headers) -> Optional[float]:
     value = str((headers or {}).get("Retry-After") or "").strip()
-    if value.isdigit():
+    if value.isdecimal():
         return float(value)
     try:
         return max(0.0, parsedate_to_datetime(value).timestamp() - time.time())
