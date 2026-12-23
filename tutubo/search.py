@@ -12,7 +12,7 @@ from typing import Callable, Iterator, Optional
 
 from tutubo import backoff
 from tutubo._innertube import search as _innertube_search
-from tutubo._utils import ListingError
+from tutubo._utils import ListingError, limit_of
 from tutubo.transport import make_session, resolve_family
 from tutubo.channel import Channel, Video, Playlist, _check_alerts
 from tutubo.models import (
@@ -69,6 +69,8 @@ class YoutubeSearch:
     # Factory classmethods — enrich the query for better signal/noise
     # (extra keyword arguments, e.g. ``family=``, go to the constructor)
     # ------------------------------------------------------------------
+
+    _timeout: float = 30  # an object built without the constructor
 
     @classmethod
     def for_movies(cls, query: str, **kwargs) -> "YoutubeSearch":
@@ -175,13 +177,14 @@ class YoutubeSearch:
 
     def __init__(self, query: str, preview: bool = True, thumbnail_url: str = "",
                  session: Optional[object] = None,
-                 family: Optional[str] = None) -> None:
+                 family: Optional[str] = None, timeout: float = 30) -> None:
         """``session`` or ``family`` ("ipv4" / "ipv6") route the search and the
         objects its results upgrade to through that session; with neither (and
         no module default family) searches use stdlib ``urllib``."""
         if session is None and resolve_family(family) is not None:
             session = make_session(family)
         self._session = session
+        self._timeout = timeout
         self.query: str = query
         self.preview: bool = preview
         self.thumbnail_url: str = thumbnail_url
@@ -189,8 +192,12 @@ class YoutubeSearch:
 
     def fetch_query(self, continuation: Optional[str] = None) -> dict:
         """Run the search (or fetch the next page) and return the raw response."""
-        result = _innertube_search(self.query, continuation, session=self._session) \
-            if self._session is not None else _innertube_search(self.query, continuation)
+        kwargs = {}
+        if self._session is not None:
+            kwargs["session"] = self._session
+        if self._timeout != 30:
+            kwargs["timeout"] = self._timeout
+        result = _innertube_search(self.query, continuation, **kwargs)
         if not self._initial_results:
             self._initial_results = result
         return result
@@ -223,7 +230,7 @@ class YoutubeSearch:
         read = False
         try:
             for r in self._parse_pages(continuation, search_type):
-                r._session = self._session
+                r._session, r._timeout = self._session, self._timeout
                 read = True
                 yield r
         except ListingError as exc:  # a later page: keep what came
@@ -623,13 +630,13 @@ class YoutubeMusicSearch:
 
 
 def search_yt(query: str, as_dict: bool = True, parse: bool = False, max_res: int = 50,
-              session: Optional[object] = None, family: Optional[str] = None) -> Iterator:
+              session: Optional[object] = None, family: Optional[str] = None, timeout: float = 30) -> Iterator:
     """Convenience generator: yield ``max_res`` search results for ``query``.
 
     With ``as_dict=True`` items come out as plain dicts (``.as_dict``).
     With ``parse=True`` previews are upgraded to full objects (extra HTTP per item).
     """
-    s = YoutubeSearch(query, preview=not parse, session=session, family=family)
+    s = YoutubeSearch(query, preview=not parse, session=session, family=family, **limit_of(timeout))
     for v in s.iterate_youtube(max_res=max_res):
         if as_dict:
             yield v.as_dict

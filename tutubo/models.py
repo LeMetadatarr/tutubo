@@ -11,7 +11,7 @@ from typing import List
 
 from tutubo.channel import Video, Channel, Playlist
 from tutubo.classification import Category, classify_category
-from tutubo._utils import parse_duration
+from tutubo._utils import limit_of, parse_duration
 from mediavocab.text import classify_video, extract_tags
 
 
@@ -21,6 +21,7 @@ class YoutubePreview:
     # Session of the search that produced this preview; ``get()`` reuses it so
     # the upgraded object keeps the search's transport and address family.
     _session = None
+    _timeout = 30
 
     def __init__(self, renderer_data: dict) -> None:
         self._raw_data: dict = renderer_data
@@ -35,7 +36,7 @@ class PlaylistPreview(YoutubePreview):
 
     def get(self) -> Playlist:
         """Return a full ``Playlist`` object (fetches the playlist page)."""
-        return Playlist(self.playlist_url, session=self._session)
+        return Playlist(self.playlist_url, session=self._session, **limit_of(self._timeout))
 
     @property
     def title(self) -> str:
@@ -116,7 +117,7 @@ class ChannelPreview(YoutubePreview):
 
     def get(self) -> Channel:
         """Return a full ``Channel`` object (fetches the channel page)."""
-        return Channel(self.channel_url, session=self._session)
+        return Channel(self.channel_url, session=self._session, **limit_of(self._timeout))
 
     @property
     def title(self) -> str:
@@ -449,7 +450,7 @@ class RelatedSearch(YoutubePreview):
     def get(self, preview: bool = True) -> "object":
         """Return a ``YoutubeSearch`` instance for this suggested query."""
         from tutubo.search import YoutubeSearch
-        return YoutubeSearch(self.query, preview=preview, session=self._session)
+        return YoutubeSearch(self.query, preview=preview, session=self._session, **limit_of(self._timeout))
 
     @property
     def query(self) -> str:
