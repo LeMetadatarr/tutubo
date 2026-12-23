@@ -100,8 +100,17 @@ def _parse_object(html: str, start: int) -> Any:
             raise _HTMLParseError("Could not parse object") from exc
 
 
-def initial_data(html: str, url: str = "") -> dict:
-    """Extract ``ytInitialData`` from the YouTube page at ``url``."""
+def _page(html: str, url: str, reply) -> str:
+    """The address, HTTP status and title of a page, for an error message."""
+    title = re.search(r"<title[^>]*>(.*?)</title>", html, re.DOTALL | re.IGNORECASE)
+    status = f"status {reply.status_code}, " if reply is not None else ""
+    return (f"{reply.url if reply is not None else url} "
+            f"({status}title {title.group(1).strip()[:100] if title else None!r})")
+
+
+def initial_data(html: str, url: str = "", reply=None) -> dict:
+    """Extract ``ytInitialData`` from the YouTube page at ``url``; ``reply``
+    is the HTTP response that gave it."""
     for pattern in (r"window\[['\"]ytInitialData['\"]\]\s*=\s*", r"ytInitialData\s*=\s*"):
         m = re.search(pattern, html)
         if m:
@@ -109,12 +118,10 @@ def initial_data(html: str, url: str = "") -> dict:
                 return _parse_object(html, m.end())
             except _HTMLParseError:
                 continue
-    title = re.search(r"<title>(.*?)</title>", html, re.DOTALL)
-    raise _HTMLParseError(f"ytInitialData not found in page HTML {url} "
-                          f"(title {title.group(1).strip()[:100] if title else None!r})")
+    raise _HTMLParseError(f"ytInitialData not found in page HTML {_page(html, url, reply)}")
 
 
-def get_ytcfg(html: str) -> dict:
+def get_ytcfg(html: str, url: str = "", reply=None) -> dict:
     """Extract the ``ytcfg`` object from a YouTube page."""
     result = {}
     for pattern in (r"ytcfg\s=\s", r"ytcfg\.set\("):
@@ -125,7 +132,7 @@ def get_ytcfg(html: str) -> dict:
                 continue
     if result:
         return result
-    raise _HTMLParseError("ytcfg not found in page HTML")
+    raise _HTMLParseError(f"ytcfg not found in page HTML {_page(html, url, reply)}")
 
 
 # ---------------------------------------------------------------------------

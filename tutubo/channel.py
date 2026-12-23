@@ -187,6 +187,7 @@ class Playlist:
             raise ValueError(f"No playlist ID found in URL: {url}")
         self._playlist_id = ids[0]
         self._html: Optional[str] = None
+        self._reply = None
         self._initial_data: Optional[dict] = None
         self._ytcfg: Optional[dict] = None
         self._title: Optional[str] = None
@@ -213,20 +214,20 @@ class Playlist:
                 timeout=30,
             )
             backoff.after("listing", resp)
-            self._html = resp.text
+            self._reply, self._html = resp, resp.text
         return self._html
 
     @property
     def data(self) -> dict:
         """Parsed ``ytInitialData`` blob from the playlist page."""
         if not self._initial_data:
-            self._initial_data = initial_data(self.html, self.playlist_url)
+            self._initial_data = initial_data(self.html, self.playlist_url, self._reply)
         return self._initial_data
 
     @property
     def yt_api_key(self) -> str:
         if not self._ytcfg:
-            self._ytcfg = get_ytcfg(self.html)
+            self._ytcfg = get_ytcfg(self.html, self.playlist_url, self._reply)
         return self._ytcfg.get("INNERTUBE_API_KEY", "AIzaSyAO_FJ2SlqU8Q4STEHLGCilw_Y9_11qcW8")
 
     @property
@@ -405,6 +406,7 @@ class Channel:
         self.podcasts_url = self.channel_url + "/podcasts"
 
         self._html_cache: dict = {}
+        self._replies: dict = {}
         self._initial_data_cache: dict = {}
         self._ytcfg: Optional[dict] = None
         self._visitor_data: Optional[str] = None
@@ -421,13 +423,13 @@ class Channel:
                 timeout=30,
             )
             backoff.after("listing", resp)
-            self._html_cache[url] = resp.text
+            self._replies[url], self._html_cache[url] = resp, resp.text
         return self._html_cache[url]
 
     def _get_data(self, url: str) -> dict:
         """Return parsed ``ytInitialData`` for ``url``, fetched and cached on demand."""
         if url not in self._initial_data_cache:
-            self._initial_data_cache[url] = initial_data(self._get_html(url), url)
+            self._initial_data_cache[url] = initial_data(self._get_html(url), url, self._replies.get(url))
         return self._initial_data_cache[url]
 
     @property
@@ -534,7 +536,8 @@ class Channel:
     @property
     def yt_api_key(self) -> str:
         if not self._ytcfg:
-            self._ytcfg = get_ytcfg(self._get_html(self.channel_url))
+            self._ytcfg = get_ytcfg(self._get_html(self.channel_url), self.channel_url,
+                                    self._replies.get(self.channel_url))
         return self._ytcfg.get("INNERTUBE_API_KEY", "AIzaSyAO_FJ2SlqU8Q4STEHLGCilw_Y9_11qcW8")
 
     def _continuation_post(self, token: str) -> str:
@@ -769,7 +772,7 @@ class Channel:
                 if not continuation:
                     return
                 if not self._ytcfg:
-                    self._ytcfg = get_ytcfg(self._get_html(url))
+                    self._ytcfg = get_ytcfg(self._get_html(url), url, self._replies.get(url))
                 page = json.loads(self._continuation_post(continuation))
                 videos, continuation = self._search_items(
                     page["onResponseReceivedActions"][0]["appendContinuationItemsAction"]["continuationItems"],
