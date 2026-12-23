@@ -1,5 +1,13 @@
 # Changelog
 
+## [5.0.5a1](https://github.com/LeMetadatarr/tutubo/tree/5.0.5a1) (2026-12-23)
+
+[Full Changelog](https://github.com/LeMetadatarr/tutubo/compare/5.0.4a1...5.0.5a1)
+
+**Merged pull requests:**
+
+- fix: let the caller set the time limit of a channel, a playlist and a search [\#90](https://github.com/LeMetadatarr/tutubo/pull/90) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [5.0.4a1](https://github.com/LeMetadatarr/tutubo/tree/5.0.4a1) (2026-12-23)
 
 [Full Changelog](https://github.com/LeMetadatarr/tutubo/compare/5.0.3a1...5.0.4a1)
