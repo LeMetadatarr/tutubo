@@ -8,6 +8,7 @@ import pytest
 import requests
 
 from tutubo import _innertube, arr, channel, errors
+from tutubo import captions as captions_module
 from tutubo._utils import ListingError
 from tutubo.captions import CaptionError, list_caption_tracks
 from tutubo.channel import Channel, Playlist
@@ -41,7 +42,7 @@ class NeedsTwo(requests.RequestException):
 
 @pytest.fixture(autouse=True)
 def _curl(monkeypatch):
-    for module in (channel, _innertube):
+    for module in (channel, _innertube, captions_module):
         monkeypatch.setattr(module, "HTTP_ERRORS", errors.HTTP_ERRORS + (CurlHTTPError,))
         monkeypatch.setattr(module, "REQUEST_ERRORS", errors.REQUEST_ERRORS + (CurlError,))
 

@@ -15,7 +15,8 @@ from typing import Optional
 from urllib import error as urllib_error, parse, request as urllib_request
 
 from tutubo import backoff
-from tutubo.errors import HTTP_ERRORS, REQUEST_ERRORS, Unavailable, also, carried, json_of, not_json, refused
+from tutubo.errors import (CALLER_ERRORS, HTTP_ERRORS, REQUEST_ERRORS, Unavailable, also, carried, json_of,
+                           not_json, refused, status_of, too_large)
 
 logger = logging.getLogger(__name__)
 
@@ -46,6 +47,13 @@ _HEADERS = {
 }
 
 
+def _no_answer(error: BaseException) -> Exception:
+    """The error for a request of a session that got no answer."""
+    exc = also(Unavailable, RuntimeError)(f"Network error calling YouTube API: {error}")
+    exc.response, exc.request = getattr(error, "response", None), getattr(error, "request", None)
+    return exc
+
+
 def _post(endpoint: str, params: dict, body: dict, session: Optional[object] = None) -> dict:
     """POST to a YouTube innertube endpoint and return the parsed JSON response.
 
@@ -63,24 +71,32 @@ def _post(endpoint: str, params: dict, body: dict, session: Optional[object] = N
             resp = session.post(url, data=data, headers=_HEADERS, timeout=30)
             resp.raise_for_status()
             result = resp.json()
+        except CALLER_ERRORS as e:
+            raise RuntimeError(f"{what}: {e}") from e
         except HTTP_ERRORS as e:
             reply = getattr(e, "response", None)
-            code = getattr(reply, "status_code", None)
-            if not code or code < 400:  # the transfer failed: no status, or a cut reply
+            code = status_of(e)
+            if not code:  # the transfer failed: no status, or a cut reply
                 backoff.failed("search", "network error")
-                raise also(Unavailable, RuntimeError)(f"Network error calling YouTube API: {e}") from e
+                raise _no_answer(e) from e
             backoff.failed("search", f"HTTP {code}")
-            raise refused(what, code,
-                          getattr(reply, "headers", None), getattr(reply, "text", ""), RuntimeError) from e
+            raise refused(what, code, getattr(reply, "headers", None), getattr(reply, "text", ""),
+                          RuntimeError, response=reply, original=e) from e
         except REQUEST_ERRORS + (ValueError, RuntimeError) as e:
             if isinstance(e, json.JSONDecodeError) and resp is not None:
                 error = not_json(what, e, resp.text, RuntimeError)
                 if isinstance(error, Unavailable):
                     error.status = getattr(resp, "status_code", None)
                 raise error from e
+            if isinstance(e, RecursionError) or (isinstance(e, ValueError) and resp is not None):
+                raise too_large(what, e) from e
+            if status_of(e):  # a raise_for_status hook of the session
+                backoff.failed("search", f"HTTP {status_of(e)}")
+                raise refused(what, status_of(e), getattr(e.response, "headers", None),
+                              getattr(e.response, "text", ""), RuntimeError, response=e.response, original=e) from e
             if isinstance(e, RuntimeError):  # a challenge that the transport cannot pass
                 raise carried(Unavailable, e, f"Network error calling YouTube API: {e}") from e
-            raise also(Unavailable, RuntimeError)(f"Network error calling YouTube API: {e}") from e
+            raise _no_answer(e) from e
     else:
         req = urllib_request.Request(url, data=data, headers=_HEADERS, method="POST")
         try:
