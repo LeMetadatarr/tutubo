@@ -1,5 +1,14 @@
 # Changelog
 
+## [5.0.7a1](https://github.com/LeMetadatarr/tutubo/tree/5.0.7a1) (2026-12-23)
+
+[Full Changelog](https://github.com/LeMetadatarr/tutubo/compare/5.0.6a1...5.0.7a1)
+
+**Merged pull requests:**
+
+- fix: a null result of a search leaves the other results [\#106](https://github.com/LeMetadatarr/tutubo/pull/106) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+- docs: activate the environment in the install blocks [\#105](https://github.com/LeMetadatarr/tutubo/pull/105) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [5.0.6a1](https://github.com/LeMetadatarr/tutubo/tree/5.0.6a1) (2026-12-23)
 
 [Full Changelog](https://github.com/LeMetadatarr/tutubo/compare/5.0.5a3...5.0.6a1)
