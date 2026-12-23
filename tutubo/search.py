@@ -70,6 +70,8 @@ class YoutubeSearch:
     # (extra keyword arguments, e.g. ``family=``, go to the constructor)
     # ------------------------------------------------------------------
 
+    _timeout: float = 30  # an object built without the constructor
+
     @classmethod
     def for_movies(cls, query: str, **kwargs) -> "YoutubeSearch":
         return cls(f"{query} full movie", **kwargs)

@@ -263,6 +263,8 @@ class Video:
 class Playlist:
     """A YouTube playlist — fetches video URLs from the playlist page."""
 
+    _timeout: float = 30  # an object built without the constructor
+
     def __init__(self, url: str, session: Optional[object] = None,
                  family: Optional[str] = None,
                  timeout: float = 30) -> None:
@@ -498,6 +500,8 @@ class PodcastPreview:
 
 class Channel:
     """YouTube Channel — fetches metadata, videos, shorts, live streams, and playlists."""
+
+    _timeout: float = 30  # an object built without the constructor
 
     def __init__(self, url: str, language: str = "en-US,en;q=0.9",
                  session: Optional[object] = None,
