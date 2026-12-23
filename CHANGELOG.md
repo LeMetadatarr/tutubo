@@ -1,5 +1,13 @@
 # Changelog
 
+## [5.0.10a1](https://github.com/LeMetadatarr/tutubo/tree/5.0.10a1) (2026-12-23)
+
+[Full Changelog](https://github.com/LeMetadatarr/tutubo/compare/5.0.9a1...5.0.10a1)
+
+**Merged pull requests:**
+
+- fix: name the pip command too in the install messages [\#112](https://github.com/LeMetadatarr/tutubo/pull/112) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [5.0.9a1](https://github.com/LeMetadatarr/tutubo/tree/5.0.9a1) (2026-12-23)
 
 [Full Changelog](https://github.com/LeMetadatarr/tutubo/compare/5.0.8a1...5.0.9a1)
