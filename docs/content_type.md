@@ -106,7 +106,7 @@ classify_video(
 
 `VideoPreview.content_type` calls `classify_video()` with `title`, `description_snippet`, `length`, `is_live`, `is_upcoming`, and `is_official_artist` from the search result; it passes no `channel_tags`, because search results carry no channel keyword data. `Video.content_type` (from channel tabs) passes `channel_tags=self.channel_tags`, populated from `Channel.keywords`.
 
-`classify_video()` returns as soon as a branch matches; later branches never run. Roughly, in order: live stream, podcast, anime, news, sport, TV episode (`S01E01`-style patterns), behind-the-scenes, reaction, trailer, music video, concert, stand-up, documentary, gaming, audiobook, short film (keyword or duration under 60 minutes), full movie (keyword or duration at least 60 minutes), falling back to a generic episodic/video result when nothing else matches.
+`classify_video()` returns as soon as a branch matches; later branches never run. Roughly, in order: live stream, podcast, anime, news, sport, TV episode (`S01E01`-style patterns), behind-the-scenes, reaction, trailer, music video, concert, stand-up, documentary, gaming, audiobook, short film (keyword or duration under 60 minutes), full movie (keyword or duration at least 60 minutes). When nothing matches, `media_type` is `None` and the category is `Category.VIDEO`. `to_work()` types such a video as `EPISODIC_SERIES`, because a `Work` needs a media type.
 
 ---
 

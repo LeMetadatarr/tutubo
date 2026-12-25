@@ -13,7 +13,7 @@ dependencies = [
     "bs4",
     "requests",
     "ytmusicapi",
-    "mediavocab>=2.0.0a0",
+    "mediavocab>=3.0.2a8",
 ]
 
 [project.optional-dependencies]
