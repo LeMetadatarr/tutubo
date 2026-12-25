@@ -23,7 +23,6 @@ from tutubo import ContentType  # noqa
 # longer hit the expected facet. tutubo wires channel_tags into classify_video
 # correctly (see test_channel_tags_propagate_to_videos); the tag→facet richness
 # is mediavocab's domain. Tracked as a mediavocab classifier follow-up.
-_TV_DEFAULT = "unmatched videos are typed tv_episode: https://github.com/LeMetadatarr/tutubo/issues/93"
 _TAGS = "channel tags do not type the video: https://github.com/LeMetadatarr/tutubo/issues/94"
 
 FIXTURES_DIR = Path(__file__).parent / "fixtures"
@@ -72,7 +71,6 @@ class TestShortFilmChannels:
             f"{[v.title for v in movies]}"
         )
 
-    @pytest.mark.xfail(reason=_TV_DEFAULT, strict=False)
     def test_omeleto_is_video_no_matching_tag(self, patch_channel_data):
         # Omeleto's only channel tag is 'omeleto' — no genre or short film tag
         videos = _channel_videos("@Omeleto")
@@ -236,11 +234,6 @@ YOUTUBE_ONLY_MUSIC_CHANNELS = [
     ("@NewSovietWave",      "https://www.youtube.com/@NewSovietWave"),
 ]
 
-TYPED_MUSIC_CHANNELS = [
-    c if c[0] == "@StonedMeadowOfDoom" else pytest.param(*c, marks=pytest.mark.xfail(reason=_TV_DEFAULT, strict=False))
-    for c in YOUTUBE_ONLY_MUSIC_CHANNELS
-]
-
 _MUSIC_TYPES = {
     ContentType.MUSIC_VIDEO,
     ContentType.MUSIC_AUDIO,
@@ -274,7 +267,7 @@ class TestYouTubeOnlyMusicChannels:
             f"{[(v.title, v.content_type.value) for v in wrong]}"
         )
 
-    @pytest.mark.parametrize("handle,url", TYPED_MUSIC_CHANNELS)
+    @pytest.mark.parametrize("handle,url", YOUTUBE_ONLY_MUSIC_CHANNELS)
     def test_classification_is_music_or_video(self, patch_channel_data, handle, url):
         c = Channel(url)
         videos = list(c.videos)[:10]
