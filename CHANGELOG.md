@@ -1,5 +1,13 @@
 # Changelog
 
+## [5.0.12a1](https://github.com/LeMetadatarr/tutubo/tree/5.0.12a1) (2026-12-25)
+
+[Full Changelog](https://github.com/LeMetadatarr/tutubo/compare/5.0.11a1...5.0.12a1)
+
+**Merged pull requests:**
+
+- fix: type a video without a signal as video [\#116](https://github.com/LeMetadatarr/tutubo/pull/116) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [5.0.11a1](https://github.com/LeMetadatarr/tutubo/tree/5.0.11a1) (2026-12-23)
 
 [Full Changelog](https://github.com/LeMetadatarr/tutubo/compare/5.0.10a1...5.0.11a1)
@@ -352,7 +360,6 @@
 **Fixed bugs:**
 
 - fix/videos [\#3](https://github.com/LeMetadatarr/tutubo/pull/3) ([JarbasAl](https://github.com/JarbasAl))
-- fix/channel\_playlist\_parsing [\#2](https://github.com/LeMetadatarr/tutubo/pull/2) ([JarbasAl](https://github.com/JarbasAl))
 
 **Merged pull requests:**
 
