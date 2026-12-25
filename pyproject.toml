@@ -8,14 +8,26 @@ dynamic = ["version"]
 description = "YouTube search and stream wrapper around a bundled pytube fork"
 license = { text = "Apache-2.0" }
 authors = [{ name = "jarbasAI", email = "jarbasai@mailfence.com" }]
-requires-python = ">=3.8"
-dependencies = ["bs4", "requests", "ytmusicapi"]
+requires-python = ">=3.11"
+dependencies = [
+    "bs4",
+    "requests",
+    "ytmusicapi",
+    "mediavocab>=3.0.2a8",
+]
 
 [project.optional-dependencies]
-test = ["pytest"]
+test = ["pytest", "vcrpy", "pytest-vcr", "curl-cffi", "unblock_requests>=0.4.6a1"]
+stealth = ["curl-cffi", "unblock_requests>=0.4.6a1"]
+
+[project.entry-points."arrkit.indexers"]
+tutubo = "tutubo.arr:Tutubo"
+
+[project.entry-points."arrkit.clients"]
+tutubo = "tutubo.arr:TutuboClient"
 
 [project.urls]
-Homepage = "https://github.com/OpenJarbas/tutubo"
+Homepage = "https://github.com/LeMetadatarr/tutubo"
 
 [tool.setuptools.dynamic]
 version = { attr = "tutubo.version.__version__" }
